@@ -1,0 +1,73 @@
+name: run-tests
+
+on:
+  # Every pull request, whatever its base branch: each branch carries the workflow for its own
+  # Laravel/PHP range, so a PR is tested against the range of the branch it targets.
+  pull_request:
+  # Long-lived branches: the default branch and every release line. Tags point at commits that were
+  # already tested here, so they do not trigger a second run.
+  push:
+    branches:
+      - master
+      - 'release/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every Laravel version: prefer-lowest on its lowest PHP, prefer-stable on its lowest and highest PHP.
+        include:
+          - { php: '7.0', laravel: '5.5', dependency-version: prefer-lowest, testbench: '3.5.*', phpunit: '^6.0' }
+          - { php: '7.0', laravel: '5.5', dependency-version: prefer-stable, testbench: '3.5.*', phpunit: '^6.0' }
+          - { php: '7.2', laravel: '5.5', dependency-version: prefer-stable, testbench: '3.5.*', phpunit: '^6.0' }
+          - { php: '7.1', laravel: '5.6', dependency-version: prefer-lowest, testbench: '3.6.*', phpunit: '^7.0' }
+          - { php: '7.1', laravel: '5.6', dependency-version: prefer-stable, testbench: '3.6.*', phpunit: '^7.0' }
+          - { php: '7.3', laravel: '5.6', dependency-version: prefer-stable, testbench: '3.6.*', phpunit: '^7.0' }
+          - { php: '7.1', laravel: '5.7', dependency-version: prefer-lowest, testbench: '3.7.*', phpunit: '^7.0' }
+          - { php: '7.1', laravel: '5.7', dependency-version: prefer-stable, testbench: '3.7.*', phpunit: '^7.0' }
+          - { php: '7.3', laravel: '5.7', dependency-version: prefer-stable, testbench: '3.7.*', phpunit: '^7.0' }
+
+    name: P${{ matrix.php }} - L${{ matrix.laravel }} - ${{ matrix.dependency-version }}
+
+    env:
+      # Composer >= 2.9 refuses to install releases that have security advisories, which includes most Laravel
+      # versions this line supports.
+      COMPOSER_NO_SECURITY_BLOCKING: 1
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Cache dependencies
+        uses: actions/cache@v5
+        with:
+          path: ~/.composer/cache/files
+          key: dependencies-laravel-${{ matrix.laravel }}-php-${{ matrix.php }}-composer-${{ hashFiles('composer.json') }}
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, pdo, sqlite, pdo_sqlite
+          coverage: none
+
+      - name: Install dependencies
+        # --no-plugins: newer Carbon 1.x releases pull in kylekatarnls/update-helper, a Composer plugin
+        # that Composer >= 2.2 refuses to run unless composer.json allows it. The tests need no plugins.
+        run: |
+          composer require --no-plugins "orchestra/testbench:${{ matrix.testbench }}" "phpunit/phpunit:${{ matrix.phpunit }}" --dev --no-interaction --no-update
+          composer update --no-plugins --${{ matrix.dependency-version }} --with-all-dependencies --prefer-dist --no-interaction
+
+      - name: Execute tests
+        run: vendor/bin/phpunit
