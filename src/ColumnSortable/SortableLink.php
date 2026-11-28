@@ -281,7 +281,9 @@ class SortableLink
     {
         if(!isset($anchorAttributes['href']))
         {
-            return url(request()->path() . "?" . $queryString);
+            // Root-relative, so url() never mistakes the request path for an absolute URL: a request to
+            // /javascript://x/... or /https://evil.example/ would otherwise become the link's href.
+            return url('/'.ltrim(request()->path(), '/').'?'.$queryString);
         }
         else
         {
