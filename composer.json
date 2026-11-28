@@ -1,6 +1,6 @@
 {
   "name": "kyslik/column-sortable",
-  "description": "Package for handling column sorting in Laravel 5.x",
+  "description": "Package for handling column sorting in Laravel 5.8",
   "keywords": [
     "sortable",
     "sorting",
@@ -18,13 +18,13 @@
     }
   ],
   "require": {
-    "php": ">=7.0",
-    "illuminate/support": "5.5.*|5.6.*|5.7.*|5.8.*",
-    "illuminate/database": "5.5.*|5.6.*|5.7.*|5.8.*"
+    "php": ">=7.1.3",
+    "illuminate/support": "5.8.*",
+    "illuminate/database": "5.8.*"
   },
   "require-dev": {
-    "phpunit/phpunit": "^6.0|^7.0",
-    "orchestra/testbench": "3.5.*|3.6.*|3.7.*|3.8.*"
+    "phpunit/phpunit": "^7.5",
+    "orchestra/testbench": "3.8.*"
   },
   "autoload": {
     "psr-4": {
