@@ -1,12 +1,23 @@
 name: run-tests
 
 on:
+  # Every pull request, whatever its base branch: each branch carries the workflow for its own
+  # Laravel/PHP range, so a PR is tested against the range of the branch it targets.
+  pull_request:
+  # Long-lived branches: the default branch and every release line. Tags point at commits that were
+  # already tested here, so they do not trigger a second run.
   push:
     branches:
       - master
-  pull_request:
-    branches:
-      - master
+      - 'release/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tests:
@@ -15,7 +26,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        php: [8.2, 8.3, 8.4]
+        php: [8.2, 8.3, 8.4, 8.5]
         laravel: ["11.*", "12.*", "13.*"]
         dependency-version: [prefer-lowest, prefer-stable]
         include:
@@ -26,30 +37,19 @@ jobs:
           - laravel: 11.*
             testbench: 9.*
         exclude:
+          - laravel: 12.*
+            php: 8.5
+          - laravel: 11.*
+            php: 8.5
           - laravel: 13.*
             php: 8.2
-          - laravel: 13.*
-            php: 8.1
-          - laravel: 13.*
-            php: 8.0
-          - laravel: 12.*
-            php: 8.1
-          - laravel: 12.*
-            php: 8.0
-          - laravel: 11.*
-            php: 8.1
-          - laravel: 11.*
-            php: 8.0
-          - laravel: 10.*
-            php: 8.4
-          - laravel: 10.*
-            php: 8.0
-          - laravel: 9.*
-            php: 8.4
-          - laravel: 9.*
-            php: 8.3
 
     name: P${{ matrix.php }} - L${{ matrix.laravel }} - ${{ matrix.dependency-version }}
+
+    env:
+      # Composer >= 2.9 refuses to install releases that have security advisories, which includes the lowest
+      # Laravel versions this package supports (prefer-lowest jobs).
+      COMPOSER_NO_SECURITY_BLOCKING: 1
 
     steps:
       - name: Checkout code
@@ -71,7 +71,7 @@ jobs:
       - name: Install dependencies
         run: |
           composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
-          composer update --${{ matrix.dependency-version }} --prefer-dist --no-interaction --no-suggest
+          composer update --${{ matrix.dependency-version }} --with-all-dependencies --prefer-dist --no-interaction
 
       - name: Execute tests
         run: vendor/bin/phpunit
