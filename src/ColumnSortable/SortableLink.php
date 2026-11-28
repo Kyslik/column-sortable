@@ -36,7 +36,11 @@ class SortableLink
 
         $queryString = self::buildQueryString($queryParameters, $sortParameter, $direction);
 
-        return '<a'.$anchorClass.' href="'.url(Request::path().'?'.$queryString).'"'.'>'.htmlentities($title).$trailingTag;
+        // Root-relative, so url() never mistakes the request path for an absolute URL: a request to
+        // /javascript://x/... or /https://evil.example/ would otherwise become the link's href.
+        $url = url('/'.ltrim(Request::path(), '/').'?'.$queryString);
+
+        return '<a'.$anchorClass.' href="'.$url.'"'.'>'.htmlentities($title).$trailingTag;
     }
 
 
