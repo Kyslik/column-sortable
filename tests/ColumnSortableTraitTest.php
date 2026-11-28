@@ -126,7 +126,7 @@ class ColumnSortableTraitTest extends \Orchestra\Testbench\TestCase
         $relation      = $query->getRelation('parent');
         $resultQuery   = $this->invokeMethod($this->comment, 'queryJoinBuilder', [$query, $relation]);
         $expectedQuery =
-            $this->comment->newQuery()->from('comments as parent_comments')->select('parent_comments.*')->join('comments', 'parent_comments.parent_id', '=', 'comments.id');
+            $this->comment->newQuery()->select('comments.*')->join('comments as sortable_comments', 'comments.parent_id', '=', 'sortable_comments.id');
         $this->assertEquals($expectedQuery->toSql(), $resultQuery->toSql());
     }
     
