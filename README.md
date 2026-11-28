@@ -30,7 +30,7 @@
 [![Latest Version](https://img.shields.io/github/release/Kyslik/column-sortable.svg?style=flat-square)](https://github.com/Kyslik/column-sortable/releases)
 [![Software License](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE.md)
 [![Total Downloads](https://img.shields.io/packagist/dt/Kyslik/column-sortable.svg?style=flat-square)](https://packagist.org/packages/Kyslik/column-sortable)
-[![Build Status](https://travis-ci.org/Kyslik/column-sortable.svg?branch=L5.1-3)](https://travis-ci.org/Kyslik/column-sortable)
+[![Tests](https://github.com/Kyslik/column-sortable/actions/workflows/run-tests.yml/badge.svg?branch=release/5.3.x)](https://github.com/Kyslik/column-sortable/actions/workflows/run-tests.yml?query=branch%3Arelease%2F5.3.x)
 
 Package for handling column sorting in Laravel 5.[1-5].
 
