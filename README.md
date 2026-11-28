@@ -173,6 +173,7 @@ In order to make relation sorting work, you have to define **hasOne()** relation
 ```
 /**
 * Get the user_detail record associated with the user.
+* @return \Illuminate\Database\Eloquent\Relations\HasOne
 */
 public function detail()    
 {
@@ -218,13 +219,31 @@ In config file you can set your own separator if `.` (dot) is not what you want.
 'uri_relation_column_separator' => '.'
 ```
 
+#### Which methods count as relations
+
+The relation name in `?sort=relation.column` comes from the request, and Eloquent resolves a relation by *calling* the model method of that name. So the package checks the name **before** anything is called, and never calls a method to find out whether it is a relation.
+
+If your model defines `$sortableRelations`, **only** the names listed there are accepted:
+
+```php
+public $sortableRelations = ['detail', 'user'];
+```
+
+Otherwise a name is accepted only when it is a method declared on your model (not by Laravel itself), public, not static, without required parameters, and one of these is true:
+
+- it has a return type (PHP 7+) that is an Eloquent relation, e.g. `: HasOne`;
+- it has no return type, and its `@return` docblock is a relation: `@return \Illuminate\Database\Eloquent\Relations\HasOne`, `@return HasOne`, `@return HasOne|null` (short names mean classes in `Illuminate\Database\Eloquent\Relations`);
+- it has neither, and its first statement is `return $this->hasOne(...)` / `return $this->belongsTo(...)` (or another relation builder). The package reads the method's source to check this; it does not execute it.
+
+Anything else, for example a relation that builds the relation in a variable first or a relation inherited from a Laravel trait, throws `ColumnSortableException` with code **1**. Add a `@return` docblock, or list the relation in `$sortableRelations`.
+
 #### Exception to catch
 #####Package throws custom exception `ColumnSortableException` with three codes (0, 1, 2).
 
 Code **0** means that `explode()` fails to explode URI parameter "sort" in to two values.
 For example: `sort=detail..phone_number` - produces array with size of 3, which causes package to throw exception with code **0**.
 
-Code **1** means that `$query->getRelation()` method fails, that means when relation name is invalid (does not exists, is not declared in model).
+Code **1** means that the relation name is not accepted: it does not exist, is not declared in the model, or does not count as a relation (see [Which methods count as relations](#which-methods-count-as-relations)).
 
 Code **2** means that provided relation through sort argument is not instance of **hasOne**.
 
