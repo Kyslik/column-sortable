@@ -1,86 +1,68 @@
 name: run-tests
 
 on:
+  # Every pull request, whatever its base branch: each branch carries the workflow for its own
+  # Laravel/PHP range, so a PR is tested against the range of the branch it targets.
+  pull_request:
+  # Long-lived branches: the default branch and every release line. Tags point at commits that were
+  # already tested here, so they do not trigger a second run.
   push:
     branches:
       - master
-  pull_request:
-    branches:
-      - master
+      - 'release/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tests:
     runs-on: ubuntu-latest
 
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
-        php: [7.2, 7.3, 7.4, 8.0, 8.1, 8.2]
-        laravel: ['6.*', '7.*', '8.*', '9.*', '10.*', 11.*]
-        dependency-version: [prefer-lowest, prefer-stable]
+        # Every Laravel version: prefer-lowest on its lowest PHP, prefer-stable on its lowest and highest PHP.
         include:
-          - laravel: 10.*
-            testbench: 8.*
-          - laravel: 9.*
-            testbench: 7.*
-          - laravel: 8.*
-            testbench: 6.*
-          - laravel: 7.*
-            testbench: 5.*
-          - laravel: 6.*
-            testbench: 4.*
-          - laravel: 11.*
-            testbench: 9.*
-        exclude:
-          - php: 7.2
-            laravel: 8.*
-          - php: 7.2
-            laravel: 9.*
-          - php: 7.2
-            laravel: 10.*
-          - php: 7.3
-            laravel: 9.*
-          - php: 7.3
-            laravel: 10.*
-          - php: 7.4
-            laravel: 9.*
-          - php: 7.4
-            laravel: 10.*
-          - php: 8.0
-            laravel: 10.*
-          - php: 8.0
-            laravel: 8.*
-          - php: 8.1
-            laravel: 6.*
-          - php: 8.1
-            laravel: 7.*
-          - php: 8.2
-            laravel: 6.*
-          - php: 8.2
-            laravel: 7.*
-          - php: 8.1
-            laravel: 8.*
-          - php: 8.2
-            laravel: 8.*
-          - laravel: 11.*
-            php: 7.2
-          - laravel: 11.*
-            php: 7.3
-          - laravel: 11.*
-            php: 7.4
-          - laravel: 11.*
-            php: 8.0
-          - laravel: 11.*
-            php: 8.1
+          - { php: '7.2', laravel: '5.8', dependency-version: prefer-lowest, framework: '5.8.*', testbench: '3.8.*' }
+          - { php: '7.2', laravel: '5.8', dependency-version: prefer-stable, framework: '5.8.*', testbench: '3.8.*' }
+          - { php: '7.4', laravel: '5.8', dependency-version: prefer-stable, framework: '5.8.*', testbench: '3.8.*' }
+          - { php: '7.2', laravel: '6', dependency-version: prefer-lowest, framework: '6.*', testbench: '4.*' }
+          - { php: '7.2', laravel: '6', dependency-version: prefer-stable, framework: '6.*', testbench: '4.*' }
+          - { php: '8.0', laravel: '6', dependency-version: prefer-stable, framework: '6.*', testbench: '4.*' }
+          - { php: '7.2', laravel: '7', dependency-version: prefer-lowest, framework: '7.*', testbench: '5.*' }
+          - { php: '7.2', laravel: '7', dependency-version: prefer-stable, framework: '7.*', testbench: '5.*' }
+          - { php: '8.0', laravel: '7', dependency-version: prefer-stable, framework: '7.*', testbench: '5.*' }
+          - { php: '7.3', laravel: '8', dependency-version: prefer-lowest, framework: '8.*', testbench: '6.*' }
+          - { php: '7.3', laravel: '8', dependency-version: prefer-stable, framework: '8.*', testbench: '6.*' }
+          - { php: '8.1', laravel: '8', dependency-version: prefer-stable, framework: '8.*', testbench: '6.*' }
+          - { php: '8.0', laravel: '9', dependency-version: prefer-lowest, framework: '9.*', testbench: '7.*' }
+          - { php: '8.0', laravel: '9', dependency-version: prefer-stable, framework: '9.*', testbench: '7.*' }
+          - { php: '8.2', laravel: '9', dependency-version: prefer-stable, framework: '9.*', testbench: '7.*' }
+          - { php: '8.1', laravel: '10', dependency-version: prefer-lowest, framework: '10.*', testbench: '8.*' }
+          - { php: '8.1', laravel: '10', dependency-version: prefer-stable, framework: '10.*', testbench: '8.*' }
+          - { php: '8.3', laravel: '10', dependency-version: prefer-stable, framework: '10.*', testbench: '8.*' }
+          - { php: '8.2', laravel: '11', dependency-version: prefer-lowest, framework: '11.*', testbench: '9.*' }
+          - { php: '8.2', laravel: '11', dependency-version: prefer-stable, framework: '11.*', testbench: '9.*' }
+          - { php: '8.5', laravel: '11', dependency-version: prefer-stable, framework: '11.*', testbench: '9.*' }
 
     name: P${{ matrix.php }} - L${{ matrix.laravel }} - ${{ matrix.dependency-version }}
 
+    env:
+      # Composer >= 2.9 refuses to install releases that have security advisories, which includes most Laravel
+      # versions this line supports.
+      COMPOSER_NO_SECURITY_BLOCKING: 1
+
     steps:
       - name: Checkout code
-        uses: actions/checkout@v1
+        uses: actions/checkout@v6
 
       - name: Cache dependencies
-        uses: actions/cache@v1
+        uses: actions/cache@v5
         with:
           path: ~/.composer/cache/files
           key: dependencies-laravel-${{ matrix.laravel }}-php-${{ matrix.php }}-composer-${{ hashFiles('composer.json') }}
@@ -89,13 +71,13 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: curl, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, iconv
+          extensions: mbstring, pdo, sqlite, pdo_sqlite
           coverage: none
 
       - name: Install dependencies
         run: |
-          composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
-          composer update --${{ matrix.dependency-version }} --prefer-dist --no-interaction --no-suggest
+          composer require "laravel/framework:${{ matrix.framework }}" "orchestra/testbench:${{ matrix.testbench }}" --dev --no-interaction --no-update
+          composer update --${{ matrix.dependency-version }} --with-all-dependencies --prefer-dist --no-interaction
 
       - name: Execute tests
         run: vendor/bin/phpunit
