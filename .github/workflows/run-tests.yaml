@@ -1,26 +1,28 @@
 name: run-tests
 
 on:
-  # Every pull request, whatever its base branch: each branch carries the workflow for its own
-  # Laravel/PHP range, so a PR is tested against the range of the branch it targets.
+  # Every pull request, whatever its base branch.
   pull_request:
-  # Long-lived branches: the default branch and every release line. Tags point at commits that were
-  # already tested here, so they do not trigger a second run.
+  # The default branch. Tags point at commits that were already tested here, so they do not trigger a
+  # second run.
   push:
     branches:
       - master
-      - 'release/**'
   workflow_dispatch:
+  # release.yaml runs the full matrix on the merged commit before it creates a tag.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Pull requests share a group so a new push cancels the old run. Every other run (push, dispatch,
+  # workflow_call) gets its own group: a queued master or release run is never replaced by a newer one.
+  group: run-tests-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  tests:
+  matrix:
     runs-on: ubuntu-latest
 
     strategy:
@@ -53,16 +55,16 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Cache dependencies
-        uses: actions/cache@v5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.composer/cache/files
           key: dependencies-laravel-${{ matrix.laravel }}-php-${{ matrix.php }}-composer-${{ hashFiles('composer.json') }}
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           extensions: curl, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, iconv
@@ -75,3 +77,24 @@ jobs:
 
       - name: Execute tests
         run: vendor/bin/phpunit
+
+  # The single check that branch protection requires, so the ruleset doesn't change when the matrix does.
+  # Without `if: always()` a failed or cancelled matrix would make this job "skipped", and a skipped
+  # required check counts as passed.
+  tests:
+    name: tests
+    needs: [matrix]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every matrix job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "needs results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::a matrix job finished with '$result'"
+              exit 1
+            fi
+          done
