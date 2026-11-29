@@ -142,6 +142,19 @@ The links also keep the current request's query string (without `sort`, `directi
 @sortablelink('total', 'Total', ['tab' => 'orders']) {{-- ?tab=orders&sort=total&direction=asc --}}
 ```
 
+A link toggles between `asc` and `desc` on every click. Put `'direction' => 'asc'` or `'direction' => 'desc'` in the 3rd parameter to make it always sort in that direction instead, for example in a sort menu. Any other value is ignored and the link toggles as usual. The icon and the anchor classes still show how the column is sorted now, not where the link goes:
+
+```blade
+@sortablelink('tag', 'A-Z', ['direction' => 'asc'])
+@sortablelink('tag', 'Z-A', ['direction' => 'desc'])
+```
+
+`default_direction_unsorted` sets the first-click direction for all columns. To set it for one column, fix the direction only while that column is not sorted yet. Later clicks toggle as usual:
+
+```blade
+@sortablelink('created_at', 'Date', request('sort') === 'created_at' ? [] : ['direction' => 'desc'])
+```
+
 Possible examples and usages of blade extension:
 
 ```blade
