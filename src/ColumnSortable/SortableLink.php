@@ -30,13 +30,7 @@ class SortableLink
         }
 
         list($icon, $direction) = self::determineDirection($sortColumn, $sortParameter);
-
-        // A 'direction' of asc or desc in the 3rd parameter fixes the link's direction instead of toggling it. The
-        // icon and classes still show how the column is sorted now. Any other value is ignored, like in the request.
-        if (isset($queryParameters['direction']) && in_array($queryParameters['direction'], ['asc', 'desc'], true)) {
-            $direction = $queryParameters['direction'];
-        }
-        unset($queryParameters['direction']);
+        $direction = self::applyFixedDirection($direction, $queryParameters);
 
         $trailingTag = self::formTrailingTag($icon);
 
@@ -49,6 +43,29 @@ class SortableLink
         $url = self::buildUrl($queryString, $anchorAttributes);
 
         return '<a'.$anchorClass.' href="'.$url.'"'.$anchorAttributesString.'>'.e($title).$trailingTag;
+    }
+
+
+    /**
+     * The URL a @sortablelink with the same column, query parameters and href would link to.
+     *
+     * @param array $parameters [column, query parameters, href], like the 1st, 3rd and the 4th parameter's 'href' of
+     *                          @sortablelink
+     *
+     * @return string
+     * @throws \Kyslik\ColumnSortable\Exceptions\ColumnSortableException
+     */
+    public static function url(array $parameters)
+    {
+        $queryParameters  = (isset($parameters[1]) && is_array($parameters[1])) ? $parameters[1] : [];
+        $anchorAttributes = isset($parameters[2]) ? ['href' => (string) $parameters[2]] : [];
+
+        list($sortColumn, $sortParameter) = self::parseParameters([$parameters[0]]);
+
+        list(, $direction) = self::determineDirection($sortColumn, $sortParameter);
+        $direction = self::applyFixedDirection($direction, $queryParameters);
+
+        return self::buildUrl(self::buildQueryString($queryParameters, $sortParameter, $direction), $anchorAttributes);
     }
 
 
@@ -148,6 +165,26 @@ class SortableLink
 
             return [$icon, $direction];
         }
+    }
+
+
+    /**
+     * A 'direction' of asc or desc in the query parameters fixes the direction instead of toggling it. The icon and
+     * classes still show how the column is sorted now. Any other value is ignored, like in the request.
+     *
+     * @param string $direction
+     * @param array  $queryParameters 'direction' is removed, so it never reaches the query string twice
+     *
+     * @return string
+     */
+    private static function applyFixedDirection($direction, array &$queryParameters)
+    {
+        if (isset($queryParameters['direction']) && in_array($queryParameters['direction'], ['asc', 'desc'], true)) {
+            $direction = $queryParameters['direction'];
+        }
+        unset($queryParameters['direction']);
+
+        return $direction;
     }
 
 

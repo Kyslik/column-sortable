@@ -234,6 +234,72 @@ class SortableLinkTest extends \Orchestra\Testbench\TestCase
     }
 
 
+    public function testUrlReturnsTheSortUrl()
+    {
+        $this->assertSame('http://localhost?sort=name&direction=asc', SortableLink::url(['name']));
+    }
+
+
+    public function testUrlTogglesLikeTheLink()
+    {
+        Request::replace(['sort' => 'name', 'direction' => 'asc']);
+
+        $this->assertSame('http://localhost?sort=name&direction=desc', SortableLink::url(['name']));
+    }
+
+
+    public function testUrlKeepsTheQueryStringAndAddsQueryParameters()
+    {
+        Request::replace(['search' => 'ann', 'page' => '3']);
+
+        $this->assertSame('http://localhost?filter=active&search=ann&sort=name&direction=asc', SortableLink::url(['name', ['filter' => 'active']]));
+    }
+
+
+    public function testUrlWithRelationSort()
+    {
+        Request::replace(['sort' => 'profile.phone', 'direction' => 'desc']);
+
+        $this->assertSame('http://localhost?sort=profile.phone&direction=asc', SortableLink::url(['profile.phone']));
+    }
+
+
+    public function testUrlWithInvalidRelationSortThrows()
+    {
+        $this->expectException('\Kyslik\ColumnSortable\Exceptions\ColumnSortableException');
+
+        SortableLink::url(['a.b.c']);
+    }
+
+
+    public function testUrlWithFixedDirection()
+    {
+        Request::replace(['sort' => 'tag', 'direction' => 'desc']);
+
+        $this->assertSame('http://localhost?sort=tag&direction=desc', SortableLink::url(['tag', ['direction' => 'desc']]));
+        $this->assertSame('http://localhost?sort=tag&direction=asc', SortableLink::url(['tag', ['direction' => 'sideways']]));
+    }
+
+
+    public function testUrlWithHref()
+    {
+        $this->assertSame('http://localhost/users?sort=name&direction=asc#list', SortableLink::url(['name', [], '/users#list']));
+        $this->assertSame('http://localhost/users?tab=1&sort=name&direction=asc', SortableLink::url(['name', [], '/users?tab=1']));
+    }
+
+
+    public function testUrlMatchesTheLinkHref()
+    {
+        Config::set('columnsortable.override_query_string', true);
+        Request::replace(['tab' => 'users', 'sort' => 'name', 'direction' => 'asc', 'q' => 'x']);
+
+        $parameters = [['tab' => 'orders', 'q' => null], '/list#t'];
+        $link       = SortableLink::render(['name', 'Name', $parameters[0], ['href' => $parameters[1]]]);
+
+        $this->assertStringContainsString('href="'.SortableLink::url(['name', $parameters[0], $parameters[1]]).'"', $link);
+    }
+
+
     public function testGeneratingTitleWithoutFormattingFunction()
     {
         Config::set('columnsortable.formatting_function', null);
