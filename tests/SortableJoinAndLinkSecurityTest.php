@@ -27,8 +27,6 @@ class SortableJoinAndLinkSecurityTest extends \Orchestra\Testbench\TestCase
     }
 
 
-    // ---- self-join: the app's own filters must keep applying to the listed rows -------------------------------
-
     private function seedMessages()
     {
         Schema::create('sec_messages', function ($table) {
@@ -105,8 +103,6 @@ class SortableJoinAndLinkSecurityTest extends \Orchestra\Testbench\TestCase
         $this->assertSame(['m', 'x'], $subjects, 'attributes must come from the listed row, not the joined one');
     }
 
-
-    // ---- sort links ----------------------------------------------------------------------------------------------
 
     private function renderLinkOn($requestUri)
     {

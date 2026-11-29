@@ -1,27 +1,32 @@
-# Column sorting for Laravel 5.5-8
+# Column sorting for Laravel 11-13
 
 [![Latest Version](https://img.shields.io/github/release/Kyslik/column-sortable.svg?style=flat-square)](https://github.com/Kyslik/column-sortable/releases)
 [![Software License](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE.md)
 [![Total Downloads](https://img.shields.io/packagist/dt/Kyslik/column-sortable.svg?style=flat-square)](https://packagist.org/packages/Kyslik/column-sortable)
 [![Tests](https://github.com/Kyslik/column-sortable/actions/workflows/run-tests.yml/badge.svg?branch=master)](https://github.com/Kyslik/column-sortable/actions/workflows/run-tests.yml?query=branch%3Amaster)
 
-Package for handling column sorting in Laravel 5.[5-8]. For earlier versions of Laravel checkout branch [L5.1-3](https://github.com/Kyslik/column-sortable/tree/L5.1-3)
+Package for handling column sorting in Laravel 11, 12 and 13. On older Laravel versions:
+
+- Laravel 5.8-10: Composer installs 8.0.x, the last release that allows them.
+- Laravel 5.4-5.7: use the release whose major and minor version match Laravel's, for example `5.4.*` on Laravel 5.4.
+- Laravel 5.1-5.3: checkout branch [L5.1-3](https://github.com/Kyslik/column-sortable/tree/L5.1-3).
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 
-- [Column sorting for Laravel 5.5-10](#column-sorting-for-laravel-55-8)
+- [Column sorting for Laravel 11-13](#column-sorting-for-laravel-11-13)
 - [Setup](#setup)
   - [Composer](#composer)
-    - [Laravel's >=5.5 auto discovery](#laravels-55-auto-discovery)
-    - [Manual installation (pre 5.5)](#manual-installation-pre-55)
+    - [Auto discovery](#auto-discovery)
+    - [Manual registration](#manual-registration)
   - [Publish configuration](#publish-configuration)
 - [Usage](#usage)
   - [Blade Extension](#blade-extension)
   - [Configuration in few words](#configuration-in-few-words)
   - [Font Awesome (default font classes)](#font-awesome-default-font-classes)
     - [Font Awesome 5](#font-awesome-5)
+    - [Other icon sets](#other-icon-sets)
   - [Full Example](#full-example)
     - [Routes](#routes)
     - [Controller's `index()` method](#controllers-index-method)
@@ -43,12 +48,12 @@ Package for handling column sorting in Laravel 5.[5-8]. For earlier versions of 
 
 ## Composer
 
-Pull this package in through Composer (development/latest version `dev-master`)
+Pull this package in through Composer:
 
 ```json
 {
     "require": {
-        "kyslik/column-sortable": "^6.0"
+        "kyslik/column-sortable": "^8.1"
     }
 }
 ```
@@ -57,28 +62,26 @@ Pull this package in through Composer (development/latest version `dev-master`)
 composer update
 ```
 
-### Laravel's >=5.5 auto discovery
+### Auto discovery
 
 Simply install the package and let Laravel do its magic.
 
-> [!NOTE]
-> (pre Laravel 6.0)**: major and minor versions should match with Laravel's version, for example if you are using Laravel 5.4, column-sortable version should be `5.4.*`.
+### Manual registration
 
-### Manual installation (pre 5.5)
-
-Add the service provider to array of providers in `config/app.php`
+Only needed if your app turns off package discovery for this package (`"dont-discover"` in your `composer.json`). Add the service provider to `bootstrap/providers.php`:
 
 ```php
-'providers' => [
+<?php
 
-    App\Providers\RouteServiceProvider::class,
+use App\Providers\AppServiceProvider;
 
-    /*
-     * Third Party Service Providers...
-     */
+return [
+    AppServiceProvider::class,
     Kyslik\ColumnSortable\ColumnSortableServiceProvider::class,
-],
+];
 ```
+
+Without the provider, pages that sort fail with `Method Illuminate\Http\Request::allFilled does not exist`.
 
 ## Publish configuration
 
@@ -95,14 +98,15 @@ See configuration file [(`config/columnsortable.php`)](https://github.com/Kyslik
 Use **Sortable** trait inside your *Eloquent* model(s). Define `$sortable` array (see example code below).
 
 > [!NOTE]
-> `Scheme::hasColumn()` is run only when `$sortable` is not defined - less DB hits per request.
+> `Schema::hasColumn()` is run only when `$sortable` is not defined - less DB hits per request.
 
 ```php
+use Illuminate\Foundation\Auth\User as Authenticatable;
 use Kyslik\ColumnSortable\Sortable;
 
-class User extends Model implements AuthenticatableContract, CanResetPasswordContract
+class User extends Authenticatable
 {
-    use Authenticatable, CanResetPassword, Sortable;
+    use Sortable;
     ...
 
     public $sortable = ['id',
@@ -126,7 +130,7 @@ There is a blade extension for you to use **@sortablelink()**
 @sortablelink('column', 'Title', ['parameter' => 'smile'],  ['rel' => 'nofollow'])
 ```
 
-**Column** (1st) parameter is column in database, **Title** (2nd) parameter is displayed inside anchor tags, `array()` parameter (3rd) is default (GET) query strings parameter and `array()` parameter (4th) is for additional anchor-tag attributes. You can use a custom URL as 'href' attribute in the 4th parameter, and the query string will be appended to it.
+**Column** (1st) parameter is column in database, **Title** (2nd) parameter is displayed inside anchor tags, `array()` parameter (3rd) is default (GET) query strings parameter and `array()` parameter (4th) is for additional anchor-tag attributes. You can use a custom URL as 'href' attribute in the 4th parameter, and the query string will be appended to it. If that URL already has a query string, the sort parameters are added with `&`. A `#fragment` in it stays at the end of the link, after the query string. `'href' => '#users'` keeps the current page and jumps to the `#users` anchor.
 
 You can omit 2nd, 3rd and 4th parameter.
 
@@ -152,17 +156,17 @@ See following snippet:
 
 ```php
 'columns' => [
-    'numeric'  => [
-        'rows' => ['created_at', 'updated_at', 'level', 'id'],
-        'class' => 'fa fa-sort-numeric'
-    ],
-    'amount'   => [
-        'rows' => ['price'],
-        'class' => 'fa fa-sort-amount'
-    ],
-    'alpha'    => [
-        'rows' => ['name', 'description', 'email', 'slug'],
+    'alpha'   => [
+        'rows'  => ['description', 'email', 'name', 'slug'],
         'class' => 'fa fa-sort-alpha',
+    ],
+    'amount'  => [
+        'rows'  => ['amount', 'price'],
+        'class' => 'fa fa-sort-amount',
+    ],
+    'numeric' => [
+        'rows'  => ['created_at', 'updated_at', 'level', 'id', 'phone_number'],
+        'class' => 'fa fa-sort-numeric',
     ],
 ],
 ```
@@ -171,7 +175,7 @@ Rest of the [config file](https://github.com/Kyslik/column-sortable/blob/master/
 
 ## Font Awesome (default font classes)
 
-Install [Font-Awesome](https://fontawesome.com/v4.7.0/) for visual [Joy](http://pixar.wikia.com/wiki/Joy). Search "sort" in [cheatsheet](https://fontawesome.com/v4.7.0/icons/) and see used icons (12) yourself.
+The default classes are [Font Awesome 4](https://fontawesome.com/v4/icons/) icons: search "sort" there to see the 12 icons used.
 
 ### Font Awesome 5
 
@@ -189,6 +193,10 @@ suffix class that is appended when ascending direction is applied */
 > [!NOTE]
 > If you haven't published the config yet, follow the [instructions above](#publish-configuration).
 
+### Other icon sets
+
+Font Awesome 6 renamed several sort icons, and other sets such as Bootstrap Icons use their own names. Set `sortable_icon` (unsorted column), `default_icon_set` and the `columns` classes (sorted column), and `asc_suffix` / `desc_suffix` (appended to the sorted column's class) in the config file to match your icon set.
+
 ## Full Example
 
 You may be interested in [working example repository](https://github.com/Kyslik/column-sortable-example), where package usage is demonstrated.
@@ -196,7 +204,7 @@ You may be interested in [working example repository](https://github.com/Kyslik/
 ### Routes
 
 ```php
-Route::get('users', ['as' => 'users.index', 'uses' => 'HomeController@index']);
+Route::get('users', [UserController::class, 'index'])->name('users.index');
 ```
 
 ### Controller's `index()` method
@@ -234,11 +242,11 @@ $users = $user->sortable(['name' => 'desc'])->paginate(10);
 @foreach ($users as $user)
     {{ $user->name }}
 @endforeach
-{!! $users->appends(\Request::except('page'))->render() !!}
+{{ $users->withQueryString()->links() }}
 ```
 
 > [!NOTE]
-> Blade's ability to recognize directives depends on having space before directive itself `<tr> @sortablelink('Name')`
+> Blade doesn't recognize a directive right after a letter, digit or underscore: `Sort@sortablelink('name')` stays as text. After a space or a tag it works: `<th>@sortablelink('name')</th>`.
 
 # HasOne / BelongsTo Relation sorting
 
@@ -254,7 +262,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  */
 public function detail(): HasOne
 {
-    return $this->hasOne(App\UserDetail::class);
+    return $this->hasOne(UserDetail::class);
 }
 ```
 
@@ -273,7 +281,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 public function user(): BelongsTo
 {
-    return $this->belongsTo(App\User::class);
+    return $this->belongsTo(User::class);
 }
 ```
 
@@ -281,7 +289,7 @@ In *User* model we define **hasOne** relation to *UserDetail* model (which holds
 
 ## Define `$sortable` arrays
 
-Define `$sortable` array in both models (else, package uses `Scheme::hasColumn()` which is an extra database query).
+Define `$sortable` array in both models (else, package uses `Schema::hasColumn()` which is an extra database query).
 
 for *User*
 
@@ -369,11 +377,11 @@ In view just use `@sortablelink('address')`
 
 It is possible to declare `$sortableAs` array and use it to alias (bypass column exists check), and ignore prefixing with table.
 
-In model
+In model (the property must be `public`, so the package can also read it on a related model)
 
 ```php
 ...
-$sortableAs = ['nick_name'];
+public $sortableAs = ['nick_name'];
 ...
 ```
 
@@ -393,7 +401,25 @@ See [#44](https://github.com/Kyslik/column-sortable/issues/44) for more informat
 
 ## Using `withCount()`
 
-Aliasing is useful when you want to sort results with [`withCount()`](https://laravel.com/docs/5.8/eloquent-relationships#counting-related-models), see [issue #49](https://github.com/Kyslik/column-sortable/issues/49) for more information.
+Aliasing lets you sort by a [`withCount()`](https://laravel.com/docs/eloquent-relationships#counting-related-models) column. In the model:
+
+```php
+public $sortableAs = ['posts_count'];
+```
+
+In the controller:
+
+```php
+$users = $user->withCount('posts')->sortable()->paginate(10);
+```
+
+In the view:
+
+```blade
+@sortablelink('posts_count', 'Posts')
+```
+
+Sorting by a relation column (for example `detail.phone_number`) keeps the `posts_count` column too. See [issue #49](https://github.com/Kyslik/column-sortable/issues/49) for more information.
 
 # Exception to catch
 
@@ -404,7 +430,7 @@ For example: `sort=detail..phone_number` - produces array with size of 3, which 
 
 Code **1** means that the relation name is not accepted: it does not exist, is not declared in the model, or does not count as a relation (see [Which methods count as relations](#which-methods-count-as-relations)).
 
-Code **2** means that provided relation through sort argument is not instance of **hasOne**.
+Code **2** means that the relation is neither **HasOne** nor **BelongsTo** (for example **HasMany**), so it can't be joined for sorting.
 
 Example how to catch:
 
@@ -418,4 +444,4 @@ try {
 ```
 
 > [!NOTE]
-> I strongly recommend to catch **ColumnSortableException** because there is a user input in question (GET parameter) and any user can modify it in such way that package throws ColumnSortableException with code `0`.
+> I strongly recommend to catch **ColumnSortableException** because there is a user input in question (GET parameter) and any user can modify it in such way that package throws ColumnSortableException with any of the codes above, for example `?sort=detail..phone_number` (code `0`) or `?sort=nope.column` (code `1`).

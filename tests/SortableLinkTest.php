@@ -42,6 +42,33 @@ class SortableLinkTest extends \Orchestra\Testbench\TestCase
     }
 
 
+    public function testQueryStringKeepsPlainObjectLikeArray()
+    {
+        // https://github.com/Kyslik/column-sortable/issues/225: strlen() on an object threw a TypeError. A JSON bag set
+        // by the app is the way a plain object reaches the request: InputBag rejects objects that are not Stringable.
+        $request = request();
+        $request->headers->set('Content-Type', 'application/json');
+        $request->setJson(new \Symfony\Component\HttpFoundation\ParameterBag([
+            'filter' => (object) ['status' => 'open'], 'empty' => new \stdClass(), 'date' => new \DateTime('2026-01-01'), 'another-one' => 1,
+        ]));
+
+        $link = SortableLink::render(['column']);
+
+        $this->assertStringContainsString('href="http://localhost?'.http_build_query(['filter' => ['status' => 'open'], 'another-one' => 1]).'&sort=column&direction=asc"', $link);
+    }
+
+
+    public function testQueryStringKeepsStringableAsStringAndDropsFiles()
+    {
+        Request::merge(['name' => new \Illuminate\Support\HtmlString('ann'), 'another-one' => 1]);
+        request()->files->set('upload', \Illuminate\Http\UploadedFile::fake()->create('report.pdf'));
+
+        $link = SortableLink::render(['column']);
+
+        $this->assertStringContainsString('href="http://localhost?name=ann&another-one=1&sort=column&direction=asc"', $link);
+    }
+
+
     public function testInjectTitleInQueryStrings()
     {
         Config::set('columnsortable.inject_title_as', 'title');
@@ -122,6 +149,33 @@ class SortableLinkTest extends \Orchestra\Testbench\TestCase
         $link = SortableLink::render(['column', 'ColumnTitle', ['a' => 'b'], ['c' => 'd', 'href' => 'http://localhost/custom-path']]);
 
         $this->assertSame('<a href="http://localhost/custom-path?a=b&sort=column&direction=asc" c="d">ColumnTitle</a><i class="fa fa-sort"></i>', $link);
+    }
+
+
+    public function testCustomHrefFragmentFollowsTheQueryString()
+    {
+        // https://github.com/Kyslik/column-sortable/issues/179: "/page#tab?sort=..." never sent the sort parameters.
+        $link = SortableLink::render(['column', 'ColumnTitle', ['a' => 'b'], ['href' => 'http://localhost/custom-path#tab1']]);
+        $this->assertStringContainsString('href="http://localhost/custom-path?a=b&sort=column&direction=asc#tab1"', $link);
+
+        $link = SortableLink::render(['column', 'ColumnTitle', [], ['href' => '/custom-path#tab1']]);
+        $this->assertStringContainsString('href="http://localhost/custom-path?sort=column&direction=asc#tab1"', $link);
+    }
+
+
+    public function testFragmentOnlyHrefKeepsTheCurrentPage()
+    {
+        $link = SortableLink::render(['column', 'ColumnTitle', [], ['href' => '#tab1']]);
+
+        $this->assertStringContainsString('href="http://localhost?sort=column&direction=asc#tab1"', $link);
+    }
+
+
+    public function testCustomHrefWithQueryStringGetsAnAmpersand()
+    {
+        $link = SortableLink::render(['column', 'ColumnTitle', [], ['href' => 'http://localhost/custom-path?tab=2#list']]);
+
+        $this->assertStringContainsString('href="http://localhost/custom-path?tab=2&sort=column&direction=asc#list"', $link);
     }
 
 

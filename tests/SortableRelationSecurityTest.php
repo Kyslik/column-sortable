@@ -103,8 +103,6 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
     }
 
 
-    // ---- methods that must never be called ----------------------------------------------------------------------
-
     public function testTruncateIsNotCalled()
     {
         $this->assertRejected('truncate.x');
@@ -190,8 +188,6 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
     }
 
 
-    // ---- {column}Sortable hook must not re-enter scopeSortable() ------------------------------------------------
-
     public function testScopeHookDoesNotRecurse()
     {
         foreach (['scope', 'SCOPE', 'sCoPe'] as $sort) {
@@ -210,8 +206,6 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
         $this->assertSame(0, SecProfile::$depth, '?sort=detail.scope entered SecProfile::scopeSortable()');
     }
 
-
-    // ---- hook resolution and cache ----------------------------------------------------------------------------
 
     public function testHookIsNeverATraitMethod()
     {
@@ -256,8 +250,6 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
         $this->assertSame($before, $cacheSize(), 'names that are not methods were cached');
     }
 
-
-    // ---- relations that must keep sorting -------------------------------------------------------------------------
 
     public function testRelationDeclaredInReadmeStyleStillSorts()
     {
