@@ -94,6 +94,73 @@ class SortableLinkTest extends \Orchestra\Testbench\TestCase
         $this->assertSame('<a href="http://localhost?a=b&sort=column&direction=asc" c="d">ColumnTitle</a><i class=""></i>', $link);
     }
 
+
+    public function testCurrentQueryStringWinsOverDefaultParametersByDefault()
+    {
+        Request::replace(['tab' => '1', 'search' => 'ann']);
+
+        $link = SortableLink::render(['name', 'Name', ['tab' => '2', 'filter' => 'active']]);
+
+        $this->assertStringContainsString('href="http://localhost?tab=1&filter=active&search=ann&sort=name&direction=asc"', $link);
+    }
+
+
+    public function testCurrentQueryStringWinsWhenOverrideIsOff()
+    {
+        Config::set('columnsortable.override_query_string', false);
+        Request::replace(['tab' => '1']);
+
+        $link = SortableLink::render(['name', 'Name', ['tab' => '2']]);
+
+        $this->assertStringContainsString('href="http://localhost?tab=1&sort=name&direction=asc"', $link);
+    }
+
+
+    public function testDefaultParametersWinWhenOverrideIsOn()
+    {
+        Config::set('columnsortable.override_query_string', true);
+        Request::replace(['tab' => '1', 'search' => 'ann']);
+
+        $link = SortableLink::render(['name', 'Name', ['tab' => '2', 'filter' => 'active']]);
+
+        $this->assertStringContainsString('href="http://localhost?tab=2&search=ann&filter=active&sort=name&direction=asc"', $link);
+    }
+
+
+    public function testTwoTablesOnOnePageLinkToTheirOwnTabWhenOverrideIsOn()
+    {
+        // https://github.com/Kyslik/column-sortable/issues/144 and #206: each table's links must carry its own tab.
+        Config::set('columnsortable.override_query_string', true);
+        Request::replace(['tab' => 'users', 'sort' => 'name', 'direction' => 'asc']);
+
+        $users  = SortableLink::render(['name', 'Name', ['tab' => 'users']]);
+        $orders = SortableLink::render(['total', 'Total', ['tab' => 'orders']]);
+
+        $this->assertStringContainsString('href="http://localhost?tab=users&sort=name&direction=desc"', $users);
+        $this->assertStringContainsString('href="http://localhost?tab=orders&sort=total&direction=asc"', $orders);
+    }
+
+
+    public function testNullDefaultParameterDropsCurrentValueWhenOverrideIsOn()
+    {
+        Config::set('columnsortable.override_query_string', true);
+        Request::replace(['tab' => '1', 'search' => 'ann']);
+
+        $link = SortableLink::render(['name', 'Name', ['search' => null]]);
+
+        $this->assertStringContainsString('href="http://localhost?tab=1&sort=name&direction=asc"', $link);
+    }
+
+
+    public function testSortAndDirectionCannotBeOverriddenWhenOverrideIsOn()
+    {
+        Config::set('columnsortable.override_query_string', true);
+
+        $link = SortableLink::render(['name', 'Name', ['sort' => 'other', 'direction' => 'sideways']]);
+
+        $this->assertStringContainsString('href="http://localhost?sort=name&direction=asc"', $link);
+    }
+
     public function testGeneratingTitleWithoutFormattingFunction()
     {
         Config::set('columnsortable.formatting_function', null);

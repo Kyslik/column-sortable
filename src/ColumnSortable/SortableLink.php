@@ -267,12 +267,16 @@ class SortableLink
 
             $persistParameters[$key] = $value;
         }
-        $queryString       = http_build_query(array_merge($queryParameters, $persistParameters, [
+        // By default the current request wins over the 3rd @sortablelink parameter, which then only fills in missing
+        // keys. With override_query_string the 3rd parameter wins, so it can change or (with null) drop a value.
+        $parameters = config('columnsortable.override_query_string', false)
+            ? array_merge($persistParameters, $queryParameters)
+            : array_merge($queryParameters, $persistParameters);
+
+        return http_build_query(array_merge($parameters, [
             'sort'      => $sortParameter,
             'direction' => $direction,
         ]));
-
-        return $queryString;
     }
 
 

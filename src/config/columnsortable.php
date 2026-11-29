@@ -118,4 +118,11 @@ return [
     for more information see https://github.com/Kyslik/column-sortable/issues/59
     */
     'join_type'                     => 'leftJoin',
+
+    /*
+    let the 3rd @sortablelink parameter override the current query string, use false to only add missing keys
+    example: on ?tab=1 @sortablelink('name', 'Name', ['tab' => 2]) links to tab=2, and ['tab' => null] drops tab
+    for more information see https://github.com/Kyslik/column-sortable/issues/144
+    */
+    'override_query_string'         => false,
 ];
