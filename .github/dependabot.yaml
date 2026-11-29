@@ -1,0 +1,8 @@
+# Update PRs for the pinned action SHAs. Composer is left out on purpose: this is a library and the
+# constraints in composer.json are deliberate.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

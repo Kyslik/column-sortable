@@ -1,0 +1,152 @@
+name: release
+
+# A merged pull request labeled `patch`, `minor` or `major` (highest wins) releases the merge commit:
+# full test matrix, then an annotated X.Y.Z tag, a GitHub release with generated notes and a comment on
+# the pull request. Pull requests without one of those labels are ignored.
+#
+# This workflow never pushes to master and never moves or deletes a tag (the tags ruleset forbids both).
+# A rerun reuses the tag it created earlier.
+
+on:
+  push:
+    branches:
+      - master
+
+permissions: {}
+
+concurrency:
+  # One release at a time, so two merges in a row can't compute the same version.
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  pr:
+    name: find merged pull request
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+      bump: ${{ steps.pr.outputs.bump }}
+    steps:
+      - name: Find the pull request and its release label
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+            --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\")] | first // empty")
+          if [ -z "$pr" ]; then
+            echo "No pull request was merged as $SHA; nothing to release."
+            exit 0
+          fi
+
+          number=$(jq -r .number <<<"$pr")
+          labels=$(jq -r '.labels[].name' <<<"$pr")
+          bump=
+          for level in major minor patch; do
+            if grep -qx "$level" <<<"$labels"; then
+              bump=$level
+              break
+            fi
+          done
+
+          if [ -z "$bump" ]; then
+            echo "Pull request #$number has no patch, minor or major label; nothing to release."
+          else
+            echo "Pull request #$number is labeled $bump."
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: [pr]
+    if: needs.pr.outputs.bump != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/run-tests.yaml
+
+  release:
+    name: tag and release
+    needs: [pr, tests]
+    if: needs.pr.outputs.bump != '' && needs.tests.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Create the tag
+        id: tag
+        env:
+          BUMP: ${{ needs.pr.outputs.bump }}
+          SHA: ${{ github.sha }}
+        run: |
+          # Tags on the remote right now, not whatever the checkout happened to have.
+          git fetch --force --tags origin
+          semver='^[0-9]+\.[0-9]+\.[0-9]+$'
+
+          # A rerun: an earlier attempt already tagged this commit, so release that version.
+          version=$(git tag --points-at "$SHA" | grep -E "$semver" | sort -V | tail -n 1 || true)
+          if [ -n "$version" ]; then
+            echo "$SHA is already tagged $version; not creating a new tag."
+          else
+            latest=$(git tag --list | grep -E "$semver" | sort -V | tail -n 1 || true)
+            if [ -z "$latest" ]; then
+              echo "::error::no X.Y.Z tag found to bump from"
+              exit 1
+            fi
+            IFS=. read -r major minor patch <<<"$latest"
+            case "$BUMP" in
+              major) version="$((major + 1)).0.0" ;;
+              minor) version="$major.$((minor + 1)).0" ;;
+              patch) version="$major.$minor.$((patch + 1))" ;;
+            esac
+
+            # Never move a tag. If $version exists, it must already be on this commit.
+            existing=$(git ls-remote --tags origin "refs/tags/$version^{}" | cut -f1)
+            [ -n "$existing" ] || existing=$(git ls-remote --tags origin "refs/tags/$version" | cut -f1)
+            if [ -n "$existing" ] && [ "$existing" != "$SHA" ]; then
+              echo "::error::tag $version already exists on $existing, not on $SHA"
+              exit 1
+            fi
+
+            if [ -z "$existing" ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag --annotate "$version" --message "$version" "$SHA"
+              git push origin "refs/tags/$version"
+              echo "Created tag $version on $SHA (bumped $BUMP from $latest)."
+            fi
+          fi
+
+          # The release notes cover everything since the version just below this one.
+          previous=$(git tag --list | grep -E "$semver" | sort -V \
+            | awk -v version="$version" '$0 == version { print prev; exit } { prev = $0 }')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+      - name: Create the GitHub release
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
+        with:
+          tag: ${{ steps.tag.outputs.version }}
+          name: ${{ steps.tag.outputs.version }}
+          generateReleaseNotes: true
+          generateReleaseNotesPreviousTag: ${{ steps.tag.outputs.previous }}
+          # A rerun leaves a release that already exists alone.
+          skipIfReleaseExists: true
+
+      - name: Comment the release on the pull request
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          # The header marks the comment, so a rerun updates it instead of adding a second one.
+          header: release
+          number: ${{ needs.pr.outputs.number }}
+          message: >-
+            Released in
+            [${{ steps.tag.outputs.version }}](${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ steps.tag.outputs.version }}).
