@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        php: [8.2, 8.3, 8.4, 8.5]
+        php: [8.2, 8.3, 8.4, 8.5, 8.6]
         laravel: ["11.*", "12.*", "13.*"]
         dependency-version: [prefer-lowest, prefer-stable]
         include:
@@ -38,11 +38,21 @@ jobs:
             testbench: 10.*
           - laravel: 11.*
             testbench: 9.*
+          # Laravel before 13.30 calls spl_object_hash(), which PHP 8.6 deprecates, and the notice ends up in
+          # rendered Blade output. See https://github.com/laravel/framework/pull/61372.
+          - php: 8.6
+            laravel: 13.*
+            dependency-version: prefer-lowest
+            framework: ^13.30
         exclude:
           - laravel: 12.*
             php: 8.5
           - laravel: 11.*
             php: 8.5
+          - laravel: 12.*
+            php: 8.6
+          - laravel: 11.*
+            php: 8.6
           - laravel: 13.*
             php: 8.2
 
@@ -72,7 +82,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
+          composer require "laravel/framework:${{ matrix.framework || matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
           composer update --${{ matrix.dependency-version }} --with-all-dependencies --prefer-dist --no-interaction
 
       - name: Execute tests

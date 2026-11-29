@@ -5,6 +5,8 @@ namespace Kyslik\ColumnSortable;
 use BadMethodCallException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
@@ -145,7 +147,7 @@ trait Sortable
 
     /**
      * @param Builder $query
-     * @param BelongsTo|\Illuminate\Database\Eloquent\Relations\HasOne $relation
+     * @param BelongsTo|HasOne|MorphOne $relation
      *
      * @return Builder
      *
@@ -155,10 +157,19 @@ trait Sortable
     {
         $relatedTable = $relation->getRelated()->getTable();
         $parentTable  = $relation->getParent()->getTable();
+        $morphType    = null;
 
-        if ($relation instanceof HasOne) {
+        if ($relation instanceof MorphTo) {
+            // A MorphTo extends BelongsTo, but its related table depends on each row's type: there is no one table to join.
+            throw new \Exception();
+        } elseif ($relation instanceof HasOne) {
             $relatedPrimaryKey = $relation->getQualifiedForeignKeyName();
             $parentPrimaryKey  = $relation->getQualifiedParentKeyName();
+        } elseif ($relation instanceof MorphOne) {
+            // Like HasOne, plus the type column: other models' rows can share the same id.
+            $relatedPrimaryKey = $relation->getQualifiedForeignKeyName();
+            $parentPrimaryKey  = $relation->getQualifiedParentKeyName();
+            $morphType         = $relation->getQualifiedMorphType();
         } elseif ($relation instanceof BelongsTo) {
             $relatedPrimaryKey = $relation->getQualifiedOwnerKeyName();
             $parentPrimaryKey  = $relation->getQualifiedForeignKeyName();
@@ -171,10 +182,13 @@ trait Sortable
             // Self-join: alias the joined copy, never the base table. Where clauses and global scopes written as
             // "table.column" (tenant or owner filters, SoftDeletes) must keep filtering the listed rows.
             $relatedPrimaryKey = $joinedTable.strrchr('.'.$relatedPrimaryKey, '.');
+            $morphType         = is_null($morphType) ? null : $joinedTable.strrchr('.'.$morphType, '.');
             $relatedTable      = $relatedTable.' as '.$joinedTable;
         }
 
-        return $this->formJoin($query, $parentTable, $relatedTable, $parentPrimaryKey, $relatedPrimaryKey);
+        $morphClass = is_null($morphType) ? null : $relation->getMorphClass();
+
+        return $this->formJoin($query, $parentTable, $relatedTable, $parentPrimaryKey, $relatedPrimaryKey, $morphType, $morphClass);
     }
 
 
@@ -237,10 +251,12 @@ trait Sortable
      * @param $relatedTable
      * @param $parentPrimaryKey
      * @param $relatedPrimaryKey
+     * @param string|null $morphType  qualified type column of a MorphOne relation
+     * @param string|null $morphClass the parent's morph class the type column must match
      *
      * @return mixed
      */
-    private function formJoin($query, $parentTable, $relatedTable, $parentPrimaryKey, $relatedPrimaryKey)
+    private function formJoin($query, $parentTable, $relatedTable, $parentPrimaryKey, $relatedPrimaryKey, $morphType = null, $morphClass = null)
     {
         $joinType = config('columnsortable.join_type', 'leftJoin');
 
@@ -248,7 +264,13 @@ trait Sortable
             $query->select($parentTable.'.*');
         }
 
-        return $query->{$joinType}($relatedTable, $parentPrimaryKey, '=', $relatedPrimaryKey);
+        if (is_null($morphType)) {
+            return $query->{$joinType}($relatedTable, $parentPrimaryKey, '=', $relatedPrimaryKey);
+        }
+
+        return $query->{$joinType}($relatedTable, function ($join) use ($parentPrimaryKey, $relatedPrimaryKey, $morphType, $morphClass) {
+            $join->on($parentPrimaryKey, '=', $relatedPrimaryKey)->where($morphType, '=', $morphClass);
+        });
     }
 
 
