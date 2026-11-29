@@ -134,6 +134,14 @@ There is a blade extension for you to use **@sortablelink()**
 
 You can omit 2nd, 3rd and 4th parameter.
 
+The links also keep the current request's query string (without `sort`, `direction` and `page`). When the current query string and the 3rd parameter share a key, the current value wins by default, so the 3rd parameter only adds keys that are missing. Set `'override_query_string' => true` in the config file to let the 3rd parameter win instead. Then a `null` value drops that key from the link. That lets you keep two sortable tables (tabs) on one page:
+
+```blade
+{{-- on /users?tab=users with 'override_query_string' => true --}}
+@sortablelink('name', 'Name', ['tab' => 'users'])    {{-- ?tab=users&sort=name&direction=asc --}}
+@sortablelink('total', 'Total', ['tab' => 'orders']) {{-- ?tab=orders&sort=total&direction=asc --}}
+```
+
 Possible examples and usages of blade extension:
 
 ```blade
