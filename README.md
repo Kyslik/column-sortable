@@ -169,6 +169,25 @@ If you do not fill **Title** (2nd parameter) column name is used instead.
 > [!NOTE]
 > you can set default formatting function that is applied on **Title** (2nd parameter), by default this is set to [`ucfirst`](http://php.net/manual/en/function.ucfirst.php).
 
+### Sort URL only
+
+**@sortableurl()** prints just the URL a `@sortablelink` would link to, without the `<a>` tag, for example for a `<select>` or for JavaScript:
+
+```blade
+@sortableurl('column', ['parameter' => 'smile'], route('my.custom.route'))
+```
+
+**Column** (1st) parameter is the same as in `@sortablelink`. The `array()` parameter (2nd) is the same as its 3rd parameter, including a fixed `direction`. The 3rd parameter is an optional custom URL, like the `'href'` attribute of `@sortablelink`. You can omit the 2nd and 3rd parameter. The URL is HTML-escaped, so it can go straight into an attribute:
+
+```blade
+<select onchange="location = this.value">
+    <option value="@sortableurl('name', ['direction' => 'asc'])">Name A-Z</option>
+    <option value="@sortableurl('name', ['direction' => 'desc'])">Name Z-A</option>
+</select>
+```
+
+In PHP, `\Kyslik\ColumnSortable\SortableLink::url(['name', ['direction' => 'desc']])` returns the same URL, not escaped.
+
 ## Configuration in few words
 
 **Sortablelink** blade extension distinguishes between *types* (**numeric**, **amount** and **alpha**) and applies different class for each of them.  

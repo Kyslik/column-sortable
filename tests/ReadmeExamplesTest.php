@@ -145,6 +145,20 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
     }
 
 
+    public function testSortableUrlBladeExamples()
+    {
+        Request::replace(['search' => 'ann']);
+
+        $html = Blade::render(implode("\n", [
+            '<option value="@sortableurl(\'name\')">Name</option>',
+            '<option value="@sortableurl(\'name\', [\'direction\' => \'desc\'])">Name Z-A</option>',
+        ]));
+
+        $this->assertStringContainsString('<option value="http://localhost?search=ann&amp;sort=name&amp;direction=asc">Name</option>', $html);
+        $this->assertStringContainsString('<option value="http://localhost?search=ann&amp;sort=name&amp;direction=desc">Name Z-A</option>', $html);
+    }
+
+
     public function testBladeDirectiveMustNotFollowAWordCharacter()
     {
         $this->assertStringContainsString('<tr> <a href=', Blade::render("<tr> @sortablelink('name')"));

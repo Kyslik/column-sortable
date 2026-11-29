@@ -139,6 +139,16 @@ class SortableJoinAndLinkSecurityTest extends \Orchestra\Testbench\TestCase
     }
 
 
+    public function testSortUrlNeverLeavesTheApplication()
+    {
+        foreach (['/javascript://x/%0Aalert(1);%2F%2F', '/https://evil.example/x', '//evil.example/x'] as $uri) {
+            $this->renderLinkOn($uri);
+            $url = SortableLink::url(['subject']);
+            $this->assertStringStartsWith('http://app.test/', $url, "request to $uri gave $url");
+        }
+    }
+
+
     public function testSortLinkKeepsTheCurrentPath()
     {
         $html = $this->renderLinkOn('/users/list');
