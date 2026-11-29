@@ -31,9 +31,10 @@ Package for handling column sorting in Laravel 11, 12 and 13. On older Laravel v
     - [Routes](#routes)
     - [Controller's `index()` method](#controllers-index-method)
     - [View (_pagination included_)](#view-pagination-included)
-- [HasOne / BelongsTo Relation sorting](#hasone--belongsto-relation-sorting)
+- [HasOne / BelongsTo / MorphOne Relation sorting](#hasone--belongsto--morphone-relation-sorting)
   - [Define hasOne relation](#define-hasone-relation)
   - [Define belongsTo relation](#define-belongsto-relation)
+  - [Define morphOne relation](#define-morphone-relation)
   - [Define `$sortable` arrays](#define-sortable-arrays)
   - [Blade and relation sorting](#blade-and-relation-sorting)
   - [Which methods count as relations](#which-methods-count-as-relations)
@@ -288,7 +289,7 @@ $users = $user->sortable(['name' => 'desc'])->paginate(10);
 > [!NOTE]
 > Blade doesn't recognize a directive right after a letter, digit or underscore: `Sort@sortablelink('name')` stays as text. After a space or a tag it works: `<th>@sortablelink('name')</th>`.
 
-# HasOne / BelongsTo Relation sorting
+# HasOne / BelongsTo / MorphOne Relation sorting
 
 ## Define hasOne relation
 
@@ -326,6 +327,24 @@ public function user(): BelongsTo
 ```
 
 In *User* model we define **hasOne** relation to *UserDetail* model (which holds phone number and address details).
+
+## Define morphOne relation
+
+A polymorphic **morphOne()** relation works the same way:
+
+```php
+use Illuminate\Database\Eloquent\Relations\MorphOne;
+
+/**
+ * Get the user's image.
+ */
+public function image(): MorphOne
+{
+    return $this->morphOne(Image::class, 'imageable');
+}
+```
+
+`?sort=image.src` joins only the images whose `imageable_type` is this model's morph class (its [morph map](https://laravel.com/docs/eloquent-relationships#custom-polymorphic-types) alias if it has one), so images of other models with the same id are left out. *HasMany*, *MorphMany* and *MorphTo* relations can't be sorted by.
 
 ## Define `$sortable` arrays
 
