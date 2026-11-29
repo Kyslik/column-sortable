@@ -31,6 +31,13 @@ class SortableLink
 
         list($icon, $direction) = self::determineDirection($sortColumn, $sortParameter);
 
+        // A 'direction' of asc or desc in the 3rd parameter fixes the link's direction instead of toggling it. The
+        // icon and classes still show how the column is sorted now. Any other value is ignored, like in the request.
+        if (isset($queryParameters['direction']) && in_array($queryParameters['direction'], ['asc', 'desc'], true)) {
+            $direction = $queryParameters['direction'];
+        }
+        unset($queryParameters['direction']);
+
         $trailingTag = self::formTrailingTag($icon);
 
         $anchorClass = self::getAnchorClass($sortParameter, $anchorAttributes);

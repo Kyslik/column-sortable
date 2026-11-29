@@ -152,7 +152,7 @@ class SortableLinkTest extends \Orchestra\Testbench\TestCase
     }
 
 
-    public function testSortAndDirectionCannotBeOverriddenWhenOverrideIsOn()
+    public function testSortCannotBeOverriddenNorDirectionWithAnInvalidValueWhenOverrideIsOn()
     {
         Config::set('columnsortable.override_query_string', true);
 
@@ -160,6 +160,79 @@ class SortableLinkTest extends \Orchestra\Testbench\TestCase
 
         $this->assertStringContainsString('href="http://localhost?sort=name&direction=asc"', $link);
     }
+
+    public function testFixedDirectionLinksDoNotToggle()
+    {
+        // https://github.com/Kyslik/column-sortable/issues/187: separate A-Z and Z-A links.
+        Request::replace(['sort' => 'tag', 'direction' => 'asc']);
+
+        $ascending  = SortableLink::render(['tag', 'A-Z', ['direction' => 'asc']]);
+        $descending = SortableLink::render(['tag', 'Z-A', ['direction' => 'desc']]);
+
+        $this->assertStringContainsString('href="http://localhost?sort=tag&direction=asc"', $ascending);
+        $this->assertStringContainsString('href="http://localhost?sort=tag&direction=desc"', $descending);
+    }
+
+
+    public function testFixedDirectionWinsOverDefaultDirectionUnsorted()
+    {
+        Config::set('columnsortable.default_direction_unsorted', 'asc');
+
+        $link = SortableLink::render(['created_at', 'Date', ['direction' => 'desc']]);
+
+        $this->assertStringContainsString('href="http://localhost?sort=created_at&direction=desc"', $link);
+    }
+
+
+    public function testFixedDirectionLinkIconShowsCurrentState()
+    {
+        Config::set('columnsortable.default_icon_set', 'fa fa-sort');
+        Config::set('columnsortable.sortable_icon', 'fa fa-sort');
+        Request::replace(['sort' => 'tag', 'direction' => 'desc']);
+
+        $sorted   = SortableLink::render(['tag', 'A-Z', ['direction' => 'asc']]);
+        $unsorted = SortableLink::render(['name', 'Name', ['direction' => 'desc']]);
+
+        $this->assertStringContainsString('<i class="fa fa-sort-desc"></i>', $sorted);
+        $this->assertStringContainsString('<i class="fa fa-sort"></i>', $unsorted);
+    }
+
+
+    public function testInvalidFixedDirectionIsIgnored()
+    {
+        Request::replace(['sort' => 'tag', 'direction' => 'asc']);
+
+        foreach (['ASC', 'up', '', true, 1, ['desc']] as $direction) {
+            $link = SortableLink::render(['tag', 'Tag', ['direction' => $direction]]);
+
+            $this->assertStringContainsString('href="http://localhost?sort=tag&direction=desc"', $link);
+        }
+    }
+
+
+    public function testFixedDirectionKeepsOtherParametersAndComesLast()
+    {
+        Request::replace(['search' => 'ann']);
+
+        $link = SortableLink::render(['tag', 'Z-A', ['direction' => 'desc', 'filter' => 'active']]);
+
+        $this->assertStringContainsString('href="http://localhost?filter=active&search=ann&sort=tag&direction=desc"', $link);
+    }
+
+
+    public function testFirstClickDirectionPerColumnThenToggles()
+    {
+        // https://github.com/Kyslik/column-sortable/issues/203: fix the direction only while the column is unsorted.
+        $render = function () {
+            return SortableLink::render(['created_at', 'Date', request('sort') === 'created_at' ? [] : ['direction' => 'desc']]);
+        };
+
+        $this->assertStringContainsString('href="http://localhost?sort=created_at&direction=desc"', $render());
+
+        Request::replace(['sort' => 'created_at', 'direction' => 'desc']);
+        $this->assertStringContainsString('href="http://localhost?sort=created_at&direction=asc"', $render());
+    }
+
 
     public function testGeneratingTitleWithoutFormattingFunction()
     {
