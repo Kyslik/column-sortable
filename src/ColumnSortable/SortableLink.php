@@ -247,11 +247,26 @@ class SortableLink
      */
     private static function buildQueryString($queryParameters, $sortParameter, $direction)
     {
-        $checkStrlenOrArray = function ($element) {
-            return is_array($element) ? $element : strlen($element ?? '');
-        };
+        $persistParameters = [];
+        foreach (request()->except('sort', 'direction', 'page') as $key => $value) {
+            // Objects can reach the request through a JSON bag set by the app, or as Stringable values. A plain
+            // object is kept like an array and a Stringable as its string. Uploaded files and any other object are
+            // dropped: they do not belong in a URL, and strlen() on them threw a TypeError.
+            if ($value instanceof \stdClass) {
+                $value = (array) $value;
+            } elseif (is_object($value)) {
+                if ($value instanceof \SplFileInfo || ! method_exists($value, '__toString')) {
+                    continue;
+                }
+                $value = (string) $value;
+            }
 
-        $persistParameters = array_filter(request()->except('sort', 'direction', 'page'), $checkStrlenOrArray);
+            if (is_array($value) ? $value === [] : strlen((string) $value) === 0) {
+                continue;
+            }
+
+            $persistParameters[$key] = $value;
+        }
         $queryString       = http_build_query(array_merge($queryParameters, $persistParameters, [
             'sort'      => $sortParameter,
             'direction' => $direction,
@@ -279,16 +294,24 @@ class SortableLink
 
     private static function buildUrl($queryString, $anchorAttributes)
     {
-        if(!isset($anchorAttributes['href']))
-        {
+        // A fragment must follow the query string: in "/page#tab?sort=x" the browser treats "tab?sort=x" as the
+        // fragment and never sends the sort parameters.
+        $href     = isset($anchorAttributes['href']) ? (string) $anchorAttributes['href'] : '';
+        $fragment = '';
+        if (($hashPosition = strpos($href, '#')) !== false) {
+            $fragment = substr($href, $hashPosition);
+            $href     = substr($href, 0, $hashPosition);
+        }
+
+        if ($href === '') {
             // Root-relative, so url() never mistakes the request path for an absolute URL: a request to
             // /javascript://x/... or /https://evil.example/ would otherwise become the link's href.
-            return url('/'.ltrim(request()->path(), '/').'?'.$queryString);
+            return url('/'.ltrim(request()->path(), '/').'?'.$queryString).$fragment;
         }
-        else
-        {
-            return url($anchorAttributes['href'] . "?" . $queryString);
-        }
+
+        $separator = strpos($href, '?') === false ? '?' : '&';
+
+        return url($href.$separator.$queryString).$fragment;
     }
 
 }
