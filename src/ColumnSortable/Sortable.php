@@ -30,7 +30,15 @@ trait Sortable
     public function scopeSortable(Builder $query, $defaultParameters = null): Builder
     {
         if (request()->allFilled(['sort', 'direction'])) { // allFilled() is macro
-            return $this->queryOrderBuilder($query, request()->only(['sort', 'direction']));
+            $requestParameters = request()->only(['sort', 'direction']);
+
+            // An array (?sort[]=name, ?direction[]=asc) next to a non-empty sort used to throw a TypeError. Such a
+            // request is treated as if the parameters were missing. An empty sort never got that far and still
+            // leaves the query unsorted.
+            if (empty($requestParameters['sort'])
+                || ( ! is_array($requestParameters['sort']) && ! is_array($requestParameters['direction']))) {
+                return $this->queryOrderBuilder($query, $requestParameters);
+            }
         }
 
         if (is_null($defaultParameters)) {
@@ -136,8 +144,8 @@ trait Sortable
             return [null, null];
         }
 
-        $direction = Arr::get($parameters, 'direction', []);
-        if ( ! in_array(strtolower($direction), ['asc', 'desc'])) {
+        $direction = Arr::get($parameters, 'direction');
+        if (is_null($direction) || is_array($direction) || ! in_array(strtolower($direction), ['asc', 'desc'])) {
             $direction = config('columnsortable.default_direction', 'asc');
         }
 
