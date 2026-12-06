@@ -58,8 +58,7 @@ class BladeDirectiveTest extends \Orchestra\Testbench\TestCase
                 "@sortablelink((\$empty ?: 'name'))",
                 '<a href="'.self::LINK.'">Name</a>'.self::ICON,
             ],
-            // Master cut off this "(" and the last ")", so the title became a stray 2nd argument of render() and the
-            // link showed "Name". Changed on purpose: the link now shows the title the template asks for.
+            // Only the parentheses Blade removes are stripped, so the title stays the 2nd argument.
             'parenthesized first argument and a last argument ending with a parenthesis' => [
                 "@sortablelink((\$column), strtoupper('Title'))",
                 '<a href="'.self::LINK.'">TITLE</a>'.self::ICON,
@@ -199,11 +198,10 @@ class BladeDirectiveTest extends \Orchestra\Testbench\TestCase
 
 
     /**
-     * Master compiled these, and they only failed if the line ran. A view that has one in a branch that never runs
-     * must keep rendering.
+     * These compile, and fail only if the line runs. A view that has one in a branch that never runs renders.
      */
     #[DataProvider('emptyExtraParentheses')]
-    public function testEmptyExtraParenthesesInABranchThatNeverRunsStillRender(string $directive)
+    public function testEmptyExtraParenthesesInABranchThatNeverRunsRender(string $directive)
     {
         $this->assertSame('ok', Blade::render("@if(false){$directive}@endif ok"));
     }
