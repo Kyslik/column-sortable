@@ -87,7 +87,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
 
 
     /**
-     * The link side never threw. The active and direction classes with an invalid direction are issue #41.
+     * The query is not sorted, so neither is the link.
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('arrayRequests')]
     public function testArrayParameterRendersAnUnsortedLink(array $request)
@@ -131,10 +131,10 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
 
 
     /**
-     * Only arrays are rejected. Other values from a JSON body work as they always have.
+     * Only arrays are rejected. Other values from a JSON body still sort.
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('scalarDirections')]
-    public function testNonArrayDirectionWorksAsBefore($direction, string $expected)
+    public function testNonArrayDirectionSorts($direction, string $expected)
     {
         Request::replace(['sort' => 'name', 'direction' => $direction]);
 
@@ -164,7 +164,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     }
 
 
-    public function testStringableDirectionInTheDefaultWorksAsBefore()
+    public function testStringableDirectionInTheDefaultSorts()
     {
         Request::replace([]);
 
@@ -172,7 +172,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     }
 
 
-    public function testStringableDirectionInTheRequestWorksAsBefore()
+    public function testStringableDirectionInTheRequestSorts()
     {
         Request::replace(['sort' => 'name', 'direction' => Str::of('desc')]);
 
@@ -180,7 +180,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     }
 
 
-    public static function arraysThatNeverThrew(): array
+    public static function emptySortsNextToAnArray(): array
     {
         return [
             'sort is an empty list' => [['sort' => [], 'direction' => 'desc']],
@@ -194,10 +194,10 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
 
 
     /**
-     * An empty sort never reached the code that threw: the query stayed unsorted and the default was not applied.
+     * An empty sort leaves the query unsorted, and the default is not applied.
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('arraysThatNeverThrew')]
-    public function testEmptySortNextToAnArrayStaysUnsortedAsBefore(array $request)
+    #[\PHPUnit\Framework\Attributes\DataProvider('emptySortsNextToAnArray')]
+    public function testEmptySortNextToAnArrayStaysUnsorted(array $request)
     {
         Request::replace($request);
 
@@ -228,7 +228,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     }
 
 
-    public function testCommaSeparatorStillSortsByAPlainString()
+    public function testCommaSeparatorSortsByAPlainString()
     {
         config(['columnsortable.uri_relation_column_separator' => ',']);
         Request::replace(['sort' => 'name', 'direction' => 'desc']);
@@ -256,8 +256,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
 
 
     /**
-     * Pinned as it is, not a choice made here: the query uses the default direction, but the default is copied into
-     * the request unchanged. Master threw a TypeError on this call.
+     * The query uses the default direction, but an array direction is copied into the request as given.
      */
     public function testArrayDirectionInTheDefaultIsCopiedIntoTheRequestAsGiven()
     {
@@ -301,7 +300,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     }
 
 
-    public function testStringParametersStillSort()
+    public function testStringParametersSort()
     {
         Request::replace(['sort' => 'name', 'direction' => 'desc']);
 

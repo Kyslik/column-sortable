@@ -29,12 +29,12 @@ trait Sortable
      */
     public function scopeSortable(Builder $query, $defaultParameters = null): Builder
     {
+        // SortableLink::sortedDirection() repeats these rules to show the sort on the link: change both together.
         if (request()->allFilled(['sort', 'direction'])) { // allFilled() is macro
             $requestParameters = request()->only(['sort', 'direction']);
 
-            // An array (?sort[]=name, ?direction[]=asc) next to a non-empty sort used to throw a TypeError. Such a
-            // request is treated as if the parameters were missing. An empty sort never got that far and still
-            // leaves the query unsorted.
+            // An array (?sort[]=name, ?direction[]=asc) next to a non-empty sort is treated as if the parameters were
+            // missing. An empty sort leaves the query unsorted.
             if (empty($requestParameters['sort'])
                 || ( ! is_array($requestParameters['sort']) && ! is_array($requestParameters['direction']))) {
                 return $this->queryOrderBuilder($query, $requestParameters);
@@ -144,6 +144,7 @@ trait Sortable
             return [null, null];
         }
 
+        // The direction reaches the hooks as given, so it is not lowercased here as it is in SortableLink.
         $direction = Arr::get($parameters, 'direction');
         if (is_null($direction) || is_array($direction) || ! in_array(strtolower($direction), ['asc', 'desc'])) {
             $direction = config('columnsortable.default_direction', 'asc');
@@ -246,10 +247,18 @@ trait Sortable
             return ['sort' => $array, 'direction' => $defaultDirection];
         }
 
-        return (key($array) === 0) ? ['sort' => $array[0], 'direction' => $defaultDirection] : [
-            'sort'      => key($array),
-            'direction' => reset($array),
-        ];
+        if (key($array) === 0) {
+            return ['sort' => $array[0], 'direction' => $defaultDirection];
+        }
+
+        // The query sorts a null or empty direction in default_direction, and the request gets that direction too, so
+        // the link shows the sort. An array is copied as given.
+        $direction = reset($array);
+        if (is_null($direction) || (is_string($direction) && trim($direction) === '')) {
+            $direction = $defaultDirection;
+        }
+
+        return ['sort' => key($array), 'direction' => $direction];
     }
 
 

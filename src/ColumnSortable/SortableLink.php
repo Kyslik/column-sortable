@@ -29,12 +29,14 @@ class SortableLink
             request()->merge([$mergeTitleAs => $title]);
         }
 
-        list($icon, $direction) = self::determineDirection($sortColumn, $sortParameter);
+        $sortedDirection = self::sortedDirection($sortParameter);
+
+        list($icon, $direction) = self::determineDirection($sortColumn, $sortedDirection);
         $direction = self::applyFixedDirection($direction, $queryParameters);
 
         $trailingTag = self::formTrailingTag($icon);
 
-        $anchorClass = self::getAnchorClass($sortParameter, $anchorAttributes);
+        $anchorClass = self::getAnchorClass($sortedDirection, $anchorAttributes);
 
         $anchorAttributesString = self::buildAnchorAttributesString($anchorAttributes);
 
@@ -62,7 +64,7 @@ class SortableLink
 
         list($sortColumn, $sortParameter) = self::parseParameters([$parameters[0]]);
 
-        list(, $direction) = self::determineDirection($sortColumn, $sortParameter);
+        list(, $direction) = self::determineDirection($sortColumn, self::sortedDirection($sortParameter));
         $direction = self::applyFixedDirection($direction, $queryParameters);
 
         return self::buildUrl(self::buildQueryString($queryParameters, $sortParameter, $direction), $anchorAttributes);
@@ -144,27 +146,84 @@ class SortableLink
 
 
     /**
-     * @param $sortColumn
-     * @param $sortParameter
+     * @param string      $sortColumn      the column without its relation, which picks the icon
+     * @param string|null $sortedDirection see sortedDirection()
      *
-     * @return array
+     * @return array [icon class, the direction the link sorts in when clicked]
      */
-    private static function determineDirection($sortColumn, $sortParameter)
+    private static function determineDirection($sortColumn, $sortedDirection)
     {
-        $icon = self::selectIcon($sortColumn);
-
-        if (request()->input('sort') == $sortParameter && in_array(request()->input('direction'), ['asc', 'desc'])) {
-            $icon      .= (request()->input('direction') === 'asc' ? config('columnsortable.asc_suffix', '-asc') :
-                config('columnsortable.desc_suffix', '-desc'));
-            $direction = request()->input('direction') === 'desc' ? 'asc' : 'desc';
-
-            return [$icon, $direction];
-        } else {
-            $icon      = config('columnsortable.sortable_icon');
-            $direction = config('columnsortable.default_direction_unsorted', 'asc');
-
-            return [$icon, $direction];
+        if ($sortedDirection === null) {
+            return [config('columnsortable.sortable_icon'), config('columnsortable.default_direction_unsorted', 'asc')];
         }
+
+        $icon = self::selectIcon($sortColumn).self::directionSuffix($sortedDirection);
+
+        return [$icon, $sortedDirection === 'desc' ? 'asc' : 'desc'];
+    }
+
+
+    /**
+     * The direction the request sorts this column in, or null when it doesn't sort by it.
+     *
+     * Follows the rules of Sortable::scopeSortable() and parseParameters(): the request sorts only when sort and
+     * direction are both filled and sort is a non-empty string, and any direction other than asc or desc (in any case)
+     * means default_direction. A link can't know the model, so a column the model can't sort by still shows as sorted.
+     *
+     * @param string $sortParameter the column as given to the link, "relation.column" included
+     *
+     * @return string|null 'asc' or 'desc'
+     */
+    private static function sortedDirection($sortParameter)
+    {
+        if ( ! request()->filled(['sort', 'direction'])) {
+            return null;
+        }
+
+        $sort      = request()->input('sort');
+        $direction = request()->input('direction');
+        if (empty($sort) || ! self::isStringLike($sort) || ! self::isStringLike($direction)
+            || (string) $sort !== (string) $sortParameter) {
+            return null;
+        }
+
+        $direction = strtolower((string) $direction);
+        if ( ! in_array($direction, ['asc', 'desc'], true)) {
+            // The query fails on a default_direction other than asc or desc; the link then shows the column unsorted.
+            $default   = config('columnsortable.default_direction', 'asc');
+            $direction = self::isStringLike($default) ? strtolower((string) $default) : null;
+        }
+
+        return in_array($direction, ['asc', 'desc'], true) ? $direction : null;
+    }
+
+
+    /**
+     * True for a scalar or Stringable, which can be compared as a string. Comparing strings, not with ==, keeps a
+     * JSON true from matching every column name.
+     *
+     * @param mixed $value
+     *
+     * @return bool
+     */
+    private static function isStringLike($value)
+    {
+        return is_scalar($value) || $value instanceof \Stringable;
+    }
+
+
+    /**
+     * The asc or desc suffix that icons and the direction class end with.
+     *
+     * @param string $direction 'asc' or 'desc'
+     *
+     * @return string
+     */
+    private static function directionSuffix($direction)
+    {
+        return $direction === 'asc'
+            ? config('columnsortable.asc_suffix', '-asc')
+            : config('columnsortable.desc_suffix', '-desc');
     }
 
 
@@ -236,13 +295,12 @@ class SortableLink
     /**
      * Take care of special case, when `class` is passed to the sortablelink.
      *
-     * @param       $sortColumn
-     *
-     * @param array $anchorAttributes
+     * @param string|null $direction        see sortedDirection()
+     * @param array       $anchorAttributes
      *
      * @return string
      */
-    private static function getAnchorClass($sortColumn, &$anchorAttributes = [])
+    private static function getAnchorClass($direction, &$anchorAttributes = [])
     {
         $class = [];
 
@@ -252,14 +310,13 @@ class SortableLink
         }
 
         $activeClass = config('columnsortable.active_anchor_class', null);
-        if ($activeClass !== null && self::shouldShowActive($sortColumn)) {
+        if ($activeClass !== null && $direction !== null) {
             $class[] = $activeClass;
         }
 
         $directionClassPrefix = config('columnsortable.direction_anchor_class_prefix', null);
-        if ($directionClassPrefix !== null && self::shouldShowActive($sortColumn)) {
-            $class[] = $directionClassPrefix.(request()->input('direction') === 'asc' ? config('columnsortable.asc_suffix', '-asc') :
-                    config('columnsortable.desc_suffix', '-desc'));
+        if ($directionClassPrefix !== null && $direction !== null) {
+            $class[] = $directionClassPrefix.self::directionSuffix($direction);
         }
 
         if (isset($anchorAttributes['class'])) {
@@ -268,17 +325,6 @@ class SortableLink
         }
 
         return (empty($class)) ? '' : ' class="'.implode(' ', $class).'"';
-    }
-
-
-    /**
-     * @param $sortColumn
-     *
-     * @return boolean
-     */
-    private static function shouldShowActive($sortColumn)
-    {
-        return request()->has('sort') && request()->input('sort') == $sortColumn;
     }
 
 
