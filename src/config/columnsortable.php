@@ -120,6 +120,12 @@ return [
     'join_type'                     => 'leftJoin',
 
     /*
+    join soft-deleted related rows when sorting by a relation column (default false: leave them out, like Eloquent)
+    a model's $sortableWithTrashed (true, false or a list of relation names) replaces this setting for that model
+    */
+    'with_trashed_relations'        => false,
+
+    /*
     let the 3rd @sortablelink parameter override the current query string, use false to only add missing keys
     example: on ?tab=1 @sortablelink('name', 'Name', ['tab' => 2]) links to tab=2, and ['tab' => null] drops tab
     for more information see https://github.com/Kyslik/column-sortable/issues/144

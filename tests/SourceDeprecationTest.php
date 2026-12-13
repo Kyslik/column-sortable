@@ -1,5 +1,7 @@
 <?php
 
+namespace Kyslik\ColumnSortable\Tests\SourceDeprecation;
+
 /**
  * Compile every source file in a fresh PHP process with E_ALL.
  *
@@ -12,7 +14,7 @@ class SourceDeprecationTest extends \PHPUnit\Framework\TestCase
     public function testSourceFilesCompileWithoutDeprecations()
     {
         $root  = dirname(__DIR__);
-        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/src', FilesystemIterator::SKIP_DOTS));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root.'/src', \FilesystemIterator::SKIP_DOTS));
 
         $checked = 0;
         foreach ($files as $file) {

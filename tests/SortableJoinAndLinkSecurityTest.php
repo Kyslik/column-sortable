@@ -1,5 +1,7 @@
 <?php
 
+namespace Kyslik\ColumnSortable\Tests\SortableJoinAndLinkSecurity;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Request;
@@ -60,7 +62,7 @@ class SortableJoinAndLinkSecurityTest extends \Orchestra\Testbench\TestCase
     {
         // 'order' is the direction parameter on the 5.0-5.4 lines, 'direction' on later ones.
         Request::replace(['sort' => $sort, 'direction' => $direction, 'order' => $direction]);
-        $messages = SecMessage::where('sec_messages.recipient_id', 1)->sortable()->get()->all();
+        $messages = Message::where('sec_messages.recipient_id', 1)->sortable()->get()->all();
 
         return array_map(function ($message) {
             return (int) $message->id;
@@ -99,7 +101,7 @@ class SortableJoinAndLinkSecurityTest extends \Orchestra\Testbench\TestCase
         Request::replace(['sort' => 'parent.subject', 'direction' => 'asc', 'order' => 'asc']);
         $subjects = array_map(function ($message) {
             return $message->subject;
-        }, SecMessage::where('sec_messages.recipient_id', 1)->sortable()->get()->all());
+        }, Message::where('sec_messages.recipient_id', 1)->sortable()->get()->all());
         $this->assertSame(['m', 'x'], $subjects, 'attributes must come from the listed row, not the joined one');
     }
 
@@ -160,7 +162,7 @@ class SortableJoinAndLinkSecurityTest extends \Orchestra\Testbench\TestCase
 }
 
 
-class SecMessage extends Model
+class Message extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
@@ -178,7 +180,7 @@ class SecMessage extends Model
      */
     public function parent()
     {
-        return $this->belongsTo('SecMessage', 'parent_id');
+        return $this->belongsTo(Message::class, 'parent_id');
     }
 
 
@@ -187,6 +189,6 @@ class SecMessage extends Model
      */
     public function firstReply()
     {
-        return $this->hasOne('SecMessage', 'parent_id');
+        return $this->hasOne(Message::class, 'parent_id');
     }
 }

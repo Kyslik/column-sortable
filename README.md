@@ -38,6 +38,7 @@ Package for handling column sorting in Laravel 11, 12 and 13. On older Laravel v
   - [Define `$sortable` arrays](#define-sortable-arrays)
   - [Blade and relation sorting](#blade-and-relation-sorting)
   - [Which methods count as relations](#which-methods-count-as-relations)
+  - [Relation conditions and soft deletes](#relation-conditions-and-soft-deletes)
 - [ColumnSortable overriding (advanced)](#columnsortable-overriding-advanced)
 - [Aliasing](#aliasing)
   - [Using `withCount()`](#using-withcount)
@@ -402,6 +403,54 @@ Otherwise a name is accepted only when it is a method declared on your model (no
 Anything else, for example a relation that builds the relation in a variable first, a dynamic relation registered with `resolveRelationUsing()`, or a relation inherited from a Laravel trait, throws `ColumnSortableException` with code **1**. Add a return type, or list the relation in `$sortableRelations`.
 
 The `{column}Sortable` hook must be a public method of the model. Methods of the `Sortable` trait itself never count as hooks, also not under an alias, and a column named `scope` never triggers the hook, because that would call `scopeSortable()` again.
+
+## Relation conditions and soft deletes
+
+Sorting by a relation column (hasOne, belongsTo or morphOne) joins the rows the relation itself returns, the same rows `$user->latestLogin` would give:
+
+- conditions in the relation method apply: `->where(...)`, `->limit(...)`, `latestOfMany()`, `oldestOfMany()` and `ofMany()`;
+- the related model's global scopes apply, any of them (a tenant scope, for example), and soft-deleted rows (`SoftDeletes`) are left out.
+
+```php
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+// Login uses SoftDeletes.
+public function login(): HasOne
+{
+    return $this->hasOne(Login::class);
+}
+
+public function latestLogin(): HasOne
+{
+    return $this->hasOne(Login::class)->latestOfMany();
+}
+```
+
+`?sort=latestLogin.ip` lists every user once, sorted by the IP of their latest login that is not deleted. A user without such a login sorts with a NULL IP (first in ascending order on MySQL and SQLite, last on PostgreSQL); with `'join_type' => 'join'` the user is left out of the list. The joined rows keep the table's name (`sortable_<table>` for a self-referencing relation), so your own `where('logins.<column>', ...)` clauses and `{column}Sortable` hooks can use `logins.<column>`. A relation without conditions, whose model has no global scopes, joins the plain table.
+
+> [!NOTE]
+> A plain `hasOne()` should have at most one related row per parent. A user with two logins is listed twice by `?sort=login.ip`; use `latestOfMany()` or `oldestOfMany()` to pick one.
+
+The relation's query is built once for the whole list, as for eager loading, so it sees an empty model: `->where('ip', $this->last_ip)` becomes `where ip is null`. The plain table is joined instead, without the relation's conditions and scopes, when:
+
+- the relation's query names a column of the listed table anywhere, in `->whereColumn('logins.ip', '!=', 'users.last_ip')`, in raw SQL, or inside a `whereHas()` on that model;
+- the relation's query can't be built, for example because a global scope needs a logged-in user.
+
+To join soft-deleted related rows too, set `with_trashed_relations` in the config file:
+
+```php
+'with_trashed_relations' => true,
+```
+
+`$sortableWithTrashed` on the listed model (the one you call `sortable()` on) replaces that setting for its relations. Relation names match in any letter case, and `null` uses the config:
+
+```php
+public $sortableWithTrashed = ['login']; // only these relations join soft-deleted rows ('login' alone works too)
+public $sortableWithTrashed = true;      // every relation of this model
+public $sortableWithTrashed = false;     // none, whatever the config says
+```
+
+A relation defined with `->withTrashed()`, `->withoutTrashed()` or `->onlyTrashed()` keeps that behaviour, whatever the config or `$sortableWithTrashed` says. `latestOfMany()` picks the latest row among those that are not soft-deleted, whatever these settings say; call `->withTrashed()` before `->latestOfMany()` to pick among all rows.
 
 # ColumnSortable overriding (advanced)
 

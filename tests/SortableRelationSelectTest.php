@@ -1,5 +1,7 @@
 <?php
 
+namespace Kyslik\ColumnSortable\Tests\SortableRelationSelect;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -70,7 +72,7 @@ class SortableRelationSelectTest extends \Orchestra\Testbench\TestCase
         $this->sortBy('bio.name');
 
         $counts = [];
-        foreach (SelAuthor::withCount('books')->sortable()->get() as $author) {
+        foreach (Author::withCount('books')->sortable()->get() as $author) {
             $counts[(int) $author->id] = $author->books_count === null ? null : (int) $author->books_count;
         }
 
@@ -83,7 +85,7 @@ class SortableRelationSelectTest extends \Orchestra\Testbench\TestCase
         $this->seedAuthors();
         $this->sortBy('bio.name', 'desc');
 
-        $rows = SelAuthor::select('sel_authors.id', DB::raw('upper(sel_authors.name) as shout'))->sortable()->get();
+        $rows = Author::select('sel_authors.id', DB::raw('upper(sel_authors.name) as shout'))->sortable()->get();
 
         $this->assertSame(['ANN', 'CID', 'BOB'], $rows->pluck('shout')->all(), 'custom select must be kept and rows ordered by bio name');
         $this->assertNull($rows->first()->getAttribute('name'), 'columns the query did not select must not appear');
@@ -95,7 +97,7 @@ class SortableRelationSelectTest extends \Orchestra\Testbench\TestCase
         $this->seedAuthors();
         $this->sortBy('bio.name');
 
-        $authors = SelAuthor::sortable()->get();
+        $authors = Author::sortable()->get();
 
         // Both tables have "id" and "name": without "sel_authors.*" the joined bio row would overwrite them.
         $this->assertSame([2, 3, 1], array_map('intval', $authors->pluck('id')->all()));
@@ -104,10 +106,12 @@ class SortableRelationSelectTest extends \Orchestra\Testbench\TestCase
 }
 
 
-class SelAuthor extends Model
+class Author extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
+
+    protected $table = 'sel_authors';
 
     public $timestamps = false;
 
@@ -116,19 +120,21 @@ class SelAuthor extends Model
 
     public function bio(): HasOne
     {
-        return $this->hasOne(SelBio::class);
+        return $this->hasOne(Bio::class, 'sel_author_id');
     }
 
 
     public function books(): HasMany
     {
-        return $this->hasMany(SelBook::class);
+        return $this->hasMany(Book::class, 'sel_author_id');
     }
 }
 
 
-class SelBio extends Model
+class Bio extends Model
 {
+
+    protected $table = 'sel_bios';
 
     public $timestamps = false;
 
@@ -136,8 +142,10 @@ class SelBio extends Model
 }
 
 
-class SelBook extends Model
+class Book extends Model
 {
+
+    protected $table = 'sel_books';
 
     public $timestamps = false;
 }
