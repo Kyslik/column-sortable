@@ -1,5 +1,7 @@
 <?php /** @noinspection PhpUnhandledExceptionInspection */
 
+namespace Kyslik\ColumnSortable\Tests\SortableRelationSecurity;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -9,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
 use Kyslik\ColumnSortable\Exceptions\ColumnSortableException;
 
 if (PHP_VERSION_ID >= 80000) {
-    require_once __DIR__.'/fixtures/SecPhp8Fixtures.php';
+    require_once __DIR__.'/fixtures/Php8Models.php';
 }
 
 /**
@@ -54,9 +56,9 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
             DB::table('sec_profiles')->insert(['sec_user_id' => $i + 1, 'phone' => '55'.$i]);
         }
 
-        SecUser::$depth       = 0;
-        SecProfile::$depth    = 0;
-        SecUser::$sideEffects = [];
+        User::$depth       = 0;
+        Profile::$depth    = 0;
+        User::$sideEffects = [];
         Model::reguard();
     }
 
@@ -71,7 +73,7 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
     /**
      * @return ColumnSortableException|null
      */
-    private function sortBy($sort, $model = SecUser::class)
+    private function sortBy($sort, $model = User::class)
     {
         Request::replace(['sort' => $sort, 'direction' => 'asc']);
         try {
@@ -84,18 +86,18 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
     }
 
 
-    private function assertRejected($sort, $model = SecUser::class)
+    private function assertRejected($sort, $model = User::class)
     {
         $e = $this->sortBy($sort, $model);
         $this->assertInstanceOf(ColumnSortableException::class, $e, "?sort=$sort was not rejected");
         $this->assertSame(1, $e->getCode(), "?sort=$sort: wrong exception code");
         $this->assertSame(3, DB::table('sec_users')->count(), "?sort=$sort changed sec_users");
-        $this->assertSame([], SecUser::$sideEffects, "?sort=$sort ran a model method");
+        $this->assertSame([], User::$sideEffects, "?sort=$sort ran a model method");
         $this->assertFalse(Model::isUnguarded(), "?sort=$sort unguarded models");
     }
 
 
-    private function assertSortsByProfilePhone($sort, $model = SecUser::class)
+    private function assertSortsByProfilePhone($sort, $model = User::class)
     {
         Request::replace(['sort' => $sort, 'direction' => 'asc']);
         $sql = $model::query()->sortable()->toSql();
@@ -176,25 +178,25 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
         if ( ! trait_exists(\Illuminate\Notifications\Notifiable::class)) {
             $this->markTestSkipped('illuminate/notifications not installed');
         }
-        $this->assertRejected('notifications.x', SecNotifiable::class);
+        $this->assertRejected('notifications.x', UserC::class);
     }
 
 
     public function testSortableRelationsIsExclusive()
     {
-        $this->assertSortsByProfilePhone('detail.phone', SecListed::class);
-        $this->assertRejected('typedDetail.phone', SecListed::class);
-        $this->assertRejected('truncate.x', SecListed::class);
+        $this->assertSortsByProfilePhone('detail.phone', UserB::class);
+        $this->assertRejected('typedDetail.phone', UserB::class);
+        $this->assertRejected('truncate.x', UserB::class);
     }
 
 
     public function testScopeHookDoesNotRecurse()
     {
         foreach (['scope', 'SCOPE', 'sCoPe'] as $sort) {
-            SecUser::$depth = 0;
+            User::$depth = 0;
             Request::replace(['sort' => $sort, 'direction' => 'asc']);
-            SecUser::query()->sortable()->get();
-            $this->assertSame(1, SecUser::$depth, "?sort=$sort re-entered scopeSortable()");
+            User::query()->sortable()->get();
+            $this->assertSame(1, User::$depth, "?sort=$sort re-entered scopeSortable()");
         }
     }
 
@@ -202,19 +204,19 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
     public function testScopeHookDoesNotRecurseThroughRelation()
     {
         Request::replace(['sort' => 'detail.scope', 'direction' => 'asc']);
-        SecUser::query()->sortable()->get();
-        $this->assertSame(0, SecProfile::$depth, '?sort=detail.scope entered SecProfile::scopeSortable()');
+        User::query()->sortable()->get();
+        $this->assertSame(0, Profile::$depth, '?sort=detail.scope entered Profile::scopeSortable()');
     }
 
 
     public function testHookIsNeverATraitMethod()
     {
-        // SecAliased re-exports the trait's scopeSortable() as traitScopeSortable(), which ends in "Sortable".
+        // UserD re-exports the trait's scopeSortable() as traitScopeSortable(), which ends in "Sortable".
         foreach (['traitScope', 'TRAITSCOPE', 'getDefault', 'queryOrder'] as $sort) {
-            SecAliased::$depth = 0;
+            UserD::$depth = 0;
             Request::replace(['sort' => $sort, 'direction' => 'asc']);
-            SecAliased::query()->sortable()->get();
-            $this->assertSame(1, SecAliased::$depth, "?sort=$sort re-entered the trait");
+            UserD::query()->sortable()->get();
+            $this->assertSame(1, UserD::$depth, "?sort=$sort re-entered the trait");
         }
     }
 
@@ -222,21 +224,21 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
     public function testHookMustBePublic()
     {
         $this->assertNull($this->sortBy('secret'));
-        $this->assertSame([], SecUser::$sideEffects, '?sort=secret called a protected hook');
+        $this->assertSame([], User::$sideEffects, '?sort=secret called a protected hook');
     }
 
 
     public function testPublicHookStillRuns()
     {
         $this->assertNull($this->sortBy('publicHook'));
-        $this->assertSame(['publicHookSortable'], SecUser::$sideEffects);
+        $this->assertSame(['publicHookSortable'], User::$sideEffects);
     }
 
 
     public function testUnknownRelationNamesAreNotCached()
     {
         $cacheSize = function () {
-            $method = new \ReflectionMethod(SecUser::class, 'isRelationMethod');
+            $method = new \ReflectionMethod(User::class, 'isRelationMethod');
             $vars   = $method->getStaticVariables();
 
             return isset($vars['cache']) ? count($vars['cache']) : 0;
@@ -244,7 +246,7 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
 
         $before = $cacheSize();
         for ($i = 0; $i < 20; $i++) {
-            SecUser::$depth = 0;
+            User::$depth = 0;
             $this->assertRejected("noSuchRelation$i.name");
         }
         $this->assertSame($before, $cacheSize(), 'names that are not methods were cached');
@@ -279,7 +281,7 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
     public function testBelongsToStillSorts()
     {
         Request::replace(['sort' => 'user.name', 'direction' => 'asc']);
-        $sql = SecProfile::query()->sortable()->toSql();
+        $sql = Profile::query()->sortable()->toSql();
         $this->assertStringContainsString('order by "sec_users"."name" asc', $sql);
     }
 
@@ -289,18 +291,18 @@ class SortableRelationSecurityTest extends \Orchestra\Testbench\TestCase
         if (PHP_VERSION_ID < 80000) {
             $this->markTestSkipped('union types need PHP 8');
         }
-        $this->assertSortsByProfilePhone('unionTyped.phone', SecPhp8User::class);
+        $this->assertSortsByProfilePhone('unionTyped.phone', UserE::class);
     }
 
 
     public function testListedRelationStillSorts()
     {
-        $this->assertSortsByProfilePhone('detail.phone', SecListed::class);
+        $this->assertSortsByProfilePhone('detail.phone', UserB::class);
     }
 }
 
 
-class SecUser extends Model
+class User extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable {
@@ -350,28 +352,28 @@ class SecUser extends Model
      */
     public function detail()
     {
-        return $this->hasOne(SecProfile::class, 'sec_user_id');
+        return $this->hasOne(Profile::class, 'sec_user_id');
     }
 
     public function undocumented()
     {
-        return $this->hasOne(SecProfile::class, 'sec_user_id');
+        return $this->hasOne(Profile::class, 'sec_user_id');
     }
 
     public function chained()
     {
         // the newest profile
-        return $this->hasOne(SecProfile::class, 'sec_user_id')->withDefault();
+        return $this->hasOne(Profile::class, 'sec_user_id')->withDefault();
     }
 
     public function typedDetail(): HasOne
     {
-        return $this->hasOne(SecProfile::class, 'sec_user_id');
+        return $this->hasOne(Profile::class, 'sec_user_id');
     }
 
     public function nullableTypedDetail(): ?HasOne
     {
-        return $this->hasOne(SecProfile::class, 'sec_user_id');
+        return $this->hasOne(Profile::class, 'sec_user_id');
     }
 
     /**
@@ -379,7 +381,7 @@ class SecUser extends Model
      */
     public function fqcnDoc()
     {
-        $relation = $this->hasOne(SecProfile::class, 'sec_user_id');
+        $relation = $this->hasOne(Profile::class, 'sec_user_id');
 
         return $relation;
     }
@@ -389,17 +391,17 @@ class SecUser extends Model
      */
     public function shortDoc()
     {
-        $relation = $this->hasOne(SecProfile::class, 'sec_user_id');
+        $relation = $this->hasOne(Profile::class, 'sec_user_id');
 
         return $relation;
     }
 
     /**
-     * @return HasOne<SecProfile, $this>
+     * @return HasOne<Profile, $this>
      */
     public function genericDoc()
     {
-        $relation = $this->hasOne(SecProfile::class, 'sec_user_id');
+        $relation = $this->hasOne(Profile::class, 'sec_user_id');
 
         return $relation;
     }
@@ -409,7 +411,7 @@ class SecUser extends Model
      */
     public function nullableDoc()
     {
-        $relation = $this->hasOne(SecProfile::class, 'sec_user_id');
+        $relation = $this->hasOne(Profile::class, 'sec_user_id');
 
         return $relation;
     }
@@ -457,7 +459,7 @@ class SecUser extends Model
     {
         static::$sideEffects[] = 'mixedDoc';
 
-        return $this->hasOne(SecProfile::class, 'sec_user_id');
+        return $this->hasOne(Profile::class, 'sec_user_id');
     }
 
     /**
@@ -467,28 +469,28 @@ class SecUser extends Model
     {
         static::$sideEffects[] = 'modelDoc';
 
-        return $this->hasOne(SecProfile::class, 'sec_user_id');
+        return $this->hasOne(Profile::class, 'sec_user_id');
     }
 
     public function withArgument($foreignKey)
     {
         static::$sideEffects[] = 'withArgument';
 
-        return $this->hasOne(SecProfile::class, $foreignKey);
+        return $this->hasOne(Profile::class, $foreignKey);
     }
 
     public function sideEffectThenRelation()
     {
         static::$sideEffects[] = 'sideEffectThenRelation';
 
-        return $this->hasOne(SecProfile::class, 'sec_user_id');
+        return $this->hasOne(Profile::class, 'sec_user_id');
     }
 
     public function conditionalRelation()
     {
         static::$sideEffects[] = 'conditionalRelation';
         if (static::$depth >= 0) {
-            return $this->hasOne(SecProfile::class, 'sec_user_id');
+            return $this->hasOne(Profile::class, 'sec_user_id');
         }
 
         return null;
@@ -496,12 +498,12 @@ class SecUser extends Model
 
     public function relationOfOtherObject()
     {
-        return (new SecMarker())->hasOne(SecProfile::class, 'sec_user_id');
+        return (new UserA())->hasOne(Profile::class, 'sec_user_id');
     }
 }
 
 
-class SecMarker extends Model
+class UserA extends Model
 {
 
     protected $table = 'sec_users';
@@ -509,14 +511,14 @@ class SecMarker extends Model
 
     public function hasOne($related, $foreignKey = null, $localKey = null)
     {
-        SecUser::$sideEffects[] = 'relationOfOtherObject';
+        User::$sideEffects[] = 'relationOfOtherObject';
 
         return parent::hasOne($related, $foreignKey, $localKey);
     }
 }
 
 
-class SecProfile extends Model
+class Profile extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable {
@@ -541,16 +543,16 @@ class SecProfile extends Model
 
 
     /**
-     * @return BelongsTo<SecUser, $this>
+     * @return BelongsTo<User, $this>
      */
     public function user()
     {
-        return $this->belongsTo(SecUser::class, 'sec_user_id');
+        return $this->belongsTo(User::class, 'sec_user_id');
     }
 }
 
 
-class SecListed extends Model
+class UserB extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
@@ -564,17 +566,17 @@ class SecListed extends Model
 
     public function detail()
     {
-        return $this->hasOne(SecProfile::class, 'sec_user_id');
+        return $this->hasOne(Profile::class, 'sec_user_id');
     }
 
     public function typedDetail(): HasOne
     {
-        return $this->hasOne(SecProfile::class, 'sec_user_id');
+        return $this->hasOne(Profile::class, 'sec_user_id');
     }
 }
 
 
-class SecNotifiable extends Model
+class UserC extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
@@ -585,7 +587,7 @@ class SecNotifiable extends Model
 
 
 /** Counts entries into the trait's queryOrderBuilder() so that recursion fails the test instead of crashing PHPUnit. */
-class SecAliased extends Model
+class UserD extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable {

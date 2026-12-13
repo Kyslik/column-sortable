@@ -1,5 +1,7 @@
 <?php
 
+namespace Kyslik\ColumnSortable\Tests\SortableMorphOne;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -64,12 +66,12 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
         ]);
         DB::table('mo_posts')->insert([['id' => 1, 'name' => 'p1'], ['id' => 2, 'name' => 'p2'], ['id' => 3, 'name' => 'p3']]);
         DB::table('mo_images')->insert([
-            ['imageable_id' => 1, 'imageable_type' => MoUser::class, 'src' => 'zeta.png'],
-            ['imageable_id' => 2, 'imageable_type' => MoUser::class, 'src' => 'alpha.png'],
-            ['imageable_id' => 3, 'imageable_type' => MoUser::class, 'src' => 'mu.png'],
-            ['imageable_id' => 1, 'imageable_type' => MoPost::class, 'src' => 'aaa.png'],
-            ['imageable_id' => 2, 'imageable_type' => MoPost::class, 'src' => 'zzz.png'],
-            ['imageable_id' => 3, 'imageable_type' => MoPost::class, 'src' => 'bbb.png'],
+            ['imageable_id' => 1, 'imageable_type' => User::class, 'src' => 'zeta.png'],
+            ['imageable_id' => 2, 'imageable_type' => User::class, 'src' => 'alpha.png'],
+            ['imageable_id' => 3, 'imageable_type' => User::class, 'src' => 'mu.png'],
+            ['imageable_id' => 1, 'imageable_type' => Post::class, 'src' => 'aaa.png'],
+            ['imageable_id' => 2, 'imageable_type' => Post::class, 'src' => 'zzz.png'],
+            ['imageable_id' => 3, 'imageable_type' => Post::class, 'src' => 'bbb.png'],
         ]);
     }
 
@@ -98,14 +100,14 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
     public function testSortsByTheRelatedColumnAndJoinsOnlyThisModelsRows()
     {
         $this->sortBy('image.src');
-        $users = MoUser::sortable()->get();
+        $users = User::sortable()->get();
 
         // SQLite sorts NULL first: user 4 has no image and is kept by the left join.
         $this->assertSame([4, 2, 3, 1], $this->ids($users));
         $this->assertSame(['dan', 'bob', 'cid', 'ann'], $users->pluck('name')->all(), 'the listed model keeps its own columns');
 
         $this->sortBy('image.src', 'desc');
-        $this->assertSame([1, 3, 2, 4], $this->ids(MoUser::sortable()->get()));
+        $this->assertSame([1, 3, 2, 4], $this->ids(User::sortable()->get()));
     }
 
 
@@ -113,19 +115,19 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
     {
         $this->sortBy('image.src');
 
-        $this->assertSame([1, 3, 2], $this->ids(MoPost::sortable()->get()));
+        $this->assertSame([1, 3, 2], $this->ids(Post::sortable()->get()));
     }
 
 
     public function testMorphMapAliasIsUsedForTheTypeColumn()
     {
-        Relation::enforceMorphMap(['user' => MoUser::class, 'post' => MoPost::class]);
-        DB::table('mo_images')->where('imageable_type', MoUser::class)->update(['imageable_type' => 'user']);
-        DB::table('mo_images')->where('imageable_type', MoPost::class)->update(['imageable_type' => 'post']);
+        Relation::enforceMorphMap(['user' => User::class, 'post' => Post::class]);
+        DB::table('mo_images')->where('imageable_type', User::class)->update(['imageable_type' => 'user']);
+        DB::table('mo_images')->where('imageable_type', Post::class)->update(['imageable_type' => 'post']);
 
         $this->sortBy('image.src');
 
-        $this->assertSame([4, 2, 3, 1], $this->ids(MoUser::sortable()->get()));
+        $this->assertSame([4, 2, 3, 1], $this->ids(User::sortable()->get()));
     }
 
 
@@ -133,7 +135,7 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
     {
         $this->sortBy('cover.src', 'desc');
 
-        $this->assertSame([1, 3, 2, 4], $this->ids(MoUser::sortable()->get()));
+        $this->assertSame([1, 3, 2, 4], $this->ids(User::sortable()->get()));
     }
 
 
@@ -141,7 +143,7 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
     {
         $this->sortBy('avatar.src');
 
-        $this->assertSame([4, 2, 3, 1], $this->ids(MoUser::sortable()->get()));
+        $this->assertSame([4, 2, 3, 1], $this->ids(User::sortable()->get()));
     }
 
 
@@ -150,13 +152,13 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
         DB::table('mo_nodes')->insert([
             ['id' => 1, 'name' => 'root-a', 'owner_id' => null, 'owner_type' => null],
             ['id' => 2, 'name' => 'root-b', 'owner_id' => null, 'owner_type' => null],
-            ['id' => 3, 'name' => 'zz-pin', 'owner_id' => 1, 'owner_type' => MoNode::class],
-            ['id' => 4, 'name' => 'aa-pin', 'owner_id' => 2, 'owner_type' => MoNode::class],
-            ['id' => 5, 'name' => '00-other', 'owner_id' => 1, 'owner_type' => MoPost::class],
+            ['id' => 3, 'name' => 'zz-pin', 'owner_id' => 1, 'owner_type' => Node::class],
+            ['id' => 4, 'name' => 'aa-pin', 'owner_id' => 2, 'owner_type' => Node::class],
+            ['id' => 5, 'name' => '00-other', 'owner_id' => 1, 'owner_type' => Post::class],
         ]);
         $this->sortBy('pin.name', 'desc');
 
-        $nodes = MoNode::whereNull('mo_nodes.owner_id')->sortable()->get();
+        $nodes = Node::whereNull('mo_nodes.owner_id')->sortable()->get();
 
         $this->assertSame([1, 2], $this->ids($nodes));
         $this->assertSame(['root-a', 'root-b'], $nodes->pluck('name')->all());
@@ -166,13 +168,13 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
     public function testJoinCarriesTheTypeConditionAndItsBinding()
     {
         $this->sortBy('image.src');
-        $query = MoUser::sortable();
+        $query = User::sortable();
 
         $this->assertStringContainsString(
             'left join "mo_images" on "mo_users"."id" = "mo_images"."imageable_id" and "mo_images"."imageable_type" = ?',
             $query->toSql()
         );
-        $this->assertSame([MoUser::class], $query->getBindings());
+        $this->assertSame([User::class], $query->getBindings());
     }
 
 
@@ -181,7 +183,7 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
         config(['columnsortable.join_type' => 'join']);
         $this->sortBy('image.src');
 
-        $this->assertSame([2, 3, 1], $this->ids(MoUser::sortable()->get()));
+        $this->assertSame([2, 3, 1], $this->ids(User::sortable()->get()));
     }
 
 
@@ -190,7 +192,7 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
         // The type binding sits in the join, the name binding in the where: the count query needs both, in order.
         $this->sortBy('image.src');
 
-        $page = MoUser::where('mo_users.name', '!=', 'cid')->sortable()->paginate(2);
+        $page = User::where('mo_users.name', '!=', 'cid')->sortable()->paginate(2);
 
         $this->assertSame(3, $page->total());
         $this->assertSame([4, 2], $this->ids($page->getCollection()));
@@ -201,7 +203,7 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
     {
         $this->sortBy('image.src', 'desc');
 
-        $users = MoUser::withCount('images')->sortable()->get();
+        $users = User::withCount('images')->sortable()->get();
 
         $this->assertSame([1, 3, 2, 4], $this->ids($users));
         $this->assertSame([1, 1, 1, 0], array_map('intval', $users->pluck('images_count')->all()));
@@ -212,7 +214,7 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace([]);
 
-        $this->assertSame([1, 3, 2, 4], $this->ids(MoUser::sortable(['image.src' => 'desc'])->get()));
+        $this->assertSame([1, 3, 2, 4], $this->ids(User::sortable(['image.src' => 'desc'])->get()));
     }
 
 
@@ -221,7 +223,7 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
         // Images point at users.legacy_id here: user 2 has legacy id 1 (zeta), user 3 has 2 (alpha), user 1 has 3 (mu).
         $this->sortBy('legacyImage.src');
 
-        $this->assertSame([4, 3, 1, 2], $this->ids(MoUser::sortable()->get()));
+        $this->assertSame([4, 3, 1, 2], $this->ids(User::sortable()->get()));
     }
 
 
@@ -229,29 +231,29 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
     {
         $this->sortBy('photo.src');
 
-        $this->assertSame([4, 2, 3, 1], $this->ids(MoUser::sortable()->get()));
+        $this->assertSame([4, 2, 3, 1], $this->ids(User::sortable()->get()));
     }
 
 
     public function testSortableRelationsAllowList()
     {
         $this->sortBy('image.src');
-        $this->assertSame([4, 2, 3, 1], $this->ids(MoListedUser::sortable()->get()));
+        $this->assertSame([4, 2, 3, 1], $this->ids(UserA::sortable()->get()));
 
         $this->sortBy('avatar.src');
         $this->expectException(ColumnSortableException::class);
         $this->expectExceptionMessage("Relation 'avatar' does not exist.");
 
-        MoListedUser::sortable()->get();
+        UserA::sortable()->get();
     }
 
 
     public function testSortableHookOnTheRelatedModel()
     {
-        // MoImage::srcLengthSortable() orders by the length of the joined src, then by src.
+        // Image::srcLengthSortable() orders by the length of the joined src, then by src.
         $this->sortBy('image.srcLength');
 
-        $this->assertSame([4, 3, 1, 2], $this->ids(MoUser::sortable()->get()));
+        $this->assertSame([4, 3, 1, 2], $this->ids(User::sortable()->get()));
     }
 
 
@@ -259,7 +261,7 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
     {
         $this->sortBy('image.secret');
 
-        $query = MoUser::sortable();
+        $query = User::sortable();
 
         $this->assertStringNotContainsString('order by', $query->toSql());
         $this->assertCount(4, $query->get());
@@ -273,7 +275,7 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
         $this->expectException(ColumnSortableException::class);
         $this->expectExceptionMessage("Relation 'images' is not instance of HasOne, MorphOne or BelongsTo.");
 
-        MoUser::sortable()->get();
+        User::sortable()->get();
     }
 
 
@@ -284,12 +286,12 @@ class SortableMorphOneTest extends \Orchestra\Testbench\TestCase
         $this->expectException(ColumnSortableException::class);
         $this->expectExceptionMessage("Relation 'imageable' is not instance of HasOne, MorphOne or BelongsTo.");
 
-        MoImage::sortable()->get();
+        Image::sortable()->get();
     }
 }
 
 
-class MoUser extends Model
+class User extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
@@ -301,25 +303,25 @@ class MoUser extends Model
 
     public function image(): MorphOne
     {
-        return $this->morphOne(MoImage::class, 'imageable');
+        return $this->morphOne(Image::class, 'imageable');
     }
 
 
     public function cover(): MorphOne
     {
-        return $this->morphOne('MoImage', 'imageable', 'imageable_type', 'imageable_id')->orderBy('created_at', 'desc')->withoutGlobalScopes();
+        return $this->morphOne(Image::class, 'imageable', 'imageable_type', 'imageable_id')->orderBy('created_at', 'desc')->withoutGlobalScopes();
     }
 
 
     public function avatar()
     {
-        return $this->morphOne(MoImage::class, 'imageable');
+        return $this->morphOne(Image::class, 'imageable');
     }
 
 
     public function legacyImage(): MorphOne
     {
-        return $this->morphOne(MoImage::class, 'imageable', null, null, 'legacy_id');
+        return $this->morphOne(Image::class, 'imageable', null, null, 'legacy_id');
     }
 
 
@@ -328,18 +330,18 @@ class MoUser extends Model
      */
     public function photo()
     {
-        return $this->morphOne(MoImage::class, 'imageable');
+        return $this->morphOne(Image::class, 'imageable');
     }
 
 
     public function images(): \Illuminate\Database\Eloquent\Relations\MorphMany
     {
-        return $this->morphMany(MoImage::class, 'imageable');
+        return $this->morphMany(Image::class, 'imageable');
     }
 }
 
 
-class MoListedUser extends MoUser
+class UserA extends User
 {
 
     public $sortableRelations = ['image'];
@@ -347,12 +349,12 @@ class MoListedUser extends MoUser
 
     public function getMorphClass()
     {
-        return MoUser::class;
+        return User::class;
     }
 }
 
 
-class MoPost extends Model
+class Post extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
@@ -364,12 +366,12 @@ class MoPost extends Model
 
     public function image(): MorphOne
     {
-        return $this->morphOne(MoImage::class, 'imageable');
+        return $this->morphOne(Image::class, 'imageable');
     }
 }
 
 
-class MoImage extends Model
+class Image extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
@@ -394,7 +396,7 @@ class MoImage extends Model
 }
 
 
-class MoNode extends Model
+class Node extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
@@ -408,6 +410,6 @@ class MoNode extends Model
 
     public function pin(): MorphOne
     {
-        return $this->morphOne(MoNode::class, 'owner');
+        return $this->morphOne(Node::class, 'owner');
     }
 }

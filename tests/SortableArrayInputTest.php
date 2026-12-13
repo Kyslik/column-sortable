@@ -1,5 +1,7 @@
 <?php
 
+namespace Kyslik\ColumnSortable\Tests\SortableArrayInput;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Route;
@@ -63,7 +65,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace($request);
 
-        $this->assertSame('select * from "ai_users"', AiUser::sortable()->toSql());
+        $this->assertSame('select * from "ai_users"', User::sortable()->toSql());
     }
 
 
@@ -72,7 +74,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace($request);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."email" desc', AiUser::sortable(['email' => 'desc'])->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."email" desc', User::sortable(['email' => 'desc'])->toSql());
     }
 
 
@@ -82,7 +84,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
         config(['columnsortable.default_first_column' => true]);
         Request::replace($request);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."id" asc', AiUser::sortable()->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."id" asc', User::sortable()->toSql());
     }
 
 
@@ -105,7 +107,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace(['sort' => ['name'], 'direction' => 'asc']);
 
-        AiUser::sortable(['email' => 'desc'])->toSql();
+        User::sortable(['email' => 'desc'])->toSql();
 
         $this->assertSame(['sort' => 'email', 'direction' => 'desc'], request()->only(['sort', 'direction']));
     }
@@ -115,7 +117,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace([]);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."email" asc', AiUser::sortable(['email' => ['desc']])->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."email" asc', User::sortable(['email' => ['desc']])->toSql());
     }
 
 
@@ -138,7 +140,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace(['sort' => 'name', 'direction' => $direction]);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."name" '.$expected, AiUser::sortable()->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."name" '.$expected, User::sortable()->toSql());
     }
 
 
@@ -154,7 +156,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
         }, E_DEPRECATED);
 
         try {
-            $sql = AiUser::sortable(['email' => null])->toSql();
+            $sql = User::sortable(['email' => null])->toSql();
         } finally {
             restore_error_handler();
         }
@@ -168,7 +170,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace([]);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."email" desc', AiUser::sortable(['email' => Str::of('desc')])->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."email" desc', User::sortable(['email' => Str::of('desc')])->toSql());
     }
 
 
@@ -176,7 +178,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace(['sort' => 'name', 'direction' => Str::of('desc')]);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."name" desc', AiUser::sortable(['email' => 'asc'])->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."name" desc', User::sortable(['email' => 'asc'])->toSql());
     }
 
 
@@ -201,7 +203,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace($request);
 
-        $this->assertSame('select * from "ai_users"', AiUser::sortable(['email' => 'desc'])->toSql());
+        $this->assertSame('select * from "ai_users"', User::sortable(['email' => 'desc'])->toSql());
         $this->assertSame($request, request()->only(['sort', 'direction']));
     }
 
@@ -224,7 +226,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
         config(['columnsortable.uri_relation_column_separator' => $separator]);
         Request::replace(['sort' => ['name'], 'direction' => 'asc']);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."email" desc', AiUser::sortable(['email' => 'desc'])->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."email" desc', User::sortable(['email' => 'desc'])->toSql());
     }
 
 
@@ -233,7 +235,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
         config(['columnsortable.uri_relation_column_separator' => ',']);
         Request::replace(['sort' => 'name', 'direction' => 'desc']);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."name" desc', AiUser::sortable()->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."name" desc', User::sortable()->toSql());
     }
 
 
@@ -242,7 +244,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
         config(['columnsortable.default_direction' => 'DESC', 'columnsortable.default_first_column' => true]);
         Request::replace(['sort' => 'name', 'direction' => ['asc']]);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."id" desc', AiUser::sortable()->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."id" desc', User::sortable()->toSql());
     }
 
 
@@ -251,7 +253,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
         config(['columnsortable.default_direction' => 'DESC']);
         Request::replace([]);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."email" desc', AiUser::sortable(['email' => ['asc']])->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."email" desc', User::sortable(['email' => ['asc']])->toSql());
     }
 
 
@@ -262,7 +264,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace([]);
 
-        AiUser::sortable(['email' => ['desc']])->toSql();
+        User::sortable(['email' => ['desc']])->toSql();
 
         $this->assertSame(['sort' => 'email', 'direction' => ['desc']], request()->only(['sort', 'direction']));
     }
@@ -291,7 +293,7 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('httpRequests')]
     public function testHttpRequest(string $method, string $uri, array $json, string $expected)
     {
-        Route::match(['GET', 'POST'], '/ai-users', fn () => AiUser::sortable(['email' => 'desc'])->toSql());
+        Route::match(['GET', 'POST'], '/ai-users', fn () => User::sortable(['email' => 'desc'])->toSql());
 
         $response = $this->json($method, $uri, $json);
 
@@ -304,12 +306,12 @@ class SortableArrayInputTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace(['sort' => 'name', 'direction' => 'desc']);
 
-        $this->assertSame('select * from "ai_users" order by "ai_users"."name" desc', AiUser::sortable(['email' => 'asc'])->toSql());
+        $this->assertSame('select * from "ai_users" order by "ai_users"."name" desc', User::sortable(['email' => 'asc'])->toSql());
     }
 }
 
 
-class AiUser extends Model
+class User extends Model
 {
     use Sortable;
 

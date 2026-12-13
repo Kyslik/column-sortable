@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Schema;
@@ -105,7 +107,7 @@ trait Sortable
 
             try {
                 $relation = $query->getRelation($relationName);
-                $query    = $this->queryJoinBuilder($query, $relation);
+                $query    = $this->queryJoinBuilder($query, $relation, $relationName);
             } catch (BadMethodCallException $e) {
                 throw new ColumnSortableException($relationName, 1, $e);
             } catch (\Exception $e) {
@@ -157,12 +159,13 @@ trait Sortable
     /**
      * @param Builder $query
      * @param BelongsTo|HasOne|MorphOne $relation
+     * @param string $relationName the relation's method name, for a list in $sortableWithTrashed
      *
      * @return Builder
      *
      * @throws \Exception
      */
-    private function queryJoinBuilder(Builder $query, $relation): Builder
+    private function queryJoinBuilder(Builder $query, $relation, string $relationName = ''): Builder
     {
         $relatedTable = $relation->getRelated()->getTable();
         $parentTable  = $relation->getParent()->getTable();
@@ -197,7 +200,136 @@ trait Sortable
 
         $morphClass = is_null($morphType) ? null : $relation->getMorphClass();
 
-        return $this->formJoin($query, $parentTable, $relatedTable, $parentPrimaryKey, $relatedPrimaryKey, $morphType, $morphClass);
+        // A join type that has no subquery form (joinWhere, say) joins the plain table.
+        $relatedQuery = is_null($this->subqueryJoinType()) ? null : $this->relatedRowsQuery($relation, $relationName, $parentTable);
+        if ( ! is_null($relatedQuery)) {
+            // Joined under the table's name (or its self-join alias), so "table.column" keeps working in the order by,
+            // in hooks and in the app's own clauses.
+            $relatedTable = $relatedQuery;
+        }
+
+        return $this->formJoin($query, $parentTable, $relatedTable, $parentPrimaryKey, $relatedPrimaryKey, $morphType, $morphClass, $joinedTable);
+    }
+
+
+    /**
+     * The rows the relation itself returns, when they are not simply every row of the related table: its own
+     * conditions (->where(), ->limit(), latestOfMany(), ofMany()) and the related model's global scopes, such as
+     * SoftDeletes. Null when the plain table is joined: the relation has none of these, its query can't be built here,
+     * or it refers to the listed table, which a joined subquery can't see.
+     *
+     * @param \Illuminate\Database\Eloquent\Relations\Relation $relation
+     * @param string                                           $relationName
+     * @param string                                           $parentTable
+     *
+     * @return QueryBuilder|null
+     */
+    private function relatedRowsQuery($relation, string $relationName, string $parentTable): ?QueryBuilder
+    {
+        $relatedTable = $relation->getRelated()->getTable();
+
+        try {
+            $related = $this->relationQuery($relation, $relationName, $relatedTable);
+            if (is_null($related)) {
+                return null;
+            }
+
+            // Runs the callbacks of latestOfMany() and ofMany(), and the scopes of their subqueries, here and not when
+            // the query runs.
+            $sql = $related->toSql();
+        } catch (\Throwable $e) {
+            // A condition or scope that can't run here, such as one that needs a logged-in user.
+            return null;
+        }
+
+        $prefix = $related->getGrammar()->getTablePrefix();
+        if ($parentTable !== $relatedTable && $this->refersToTable($sql, $parentTable, $prefix)) {
+            return null;
+        }
+
+        return $related;
+    }
+
+
+    /**
+     * Whether the SQL names a column of the table, quoted or not ("users"."name", users.name), with or without the
+     * connection's table prefix. A table whose name only ends with this one's is another table.
+     *
+     * @param string $sql
+     * @param string $table
+     * @param string $prefix the connection's table prefix
+     *
+     * @return bool
+     */
+    private function refersToTable(string $sql, string $table, string $prefix): bool
+    {
+        $names = array_map(function ($name) {
+            return preg_quote($name, '/');
+        }, array_unique([$table, $prefix.$table]));
+
+        return preg_match('/(?<![\w.$])["`\[]?(?:'.implode('|', $names).')["`\]]?\s*\./i', $sql) === 1;
+    }
+
+
+    /**
+     * The relation's own query, with every column of the related table, or null when it has no conditions, limit or
+     * scopes.
+     *
+     * @param \Illuminate\Database\Eloquent\Relations\Relation $relation
+     * @param string                                           $relationName
+     * @param string                                           $relatedTable
+     *
+     * @return QueryBuilder|null
+     */
+    private function relationQuery($relation, string $relationName, string $relatedTable): ?QueryBuilder
+    {
+        $related = clone $relation->getQuery();
+        if ($this->joinsTrashed($relationName)) {
+            $related->withoutGlobalScope(SoftDeletingScope::class);
+        }
+
+        // latestOfMany() and ofMany() add their join in a callback that runs just before the query does. A relation's
+        // ->limit() becomes a limit per parent (groupLimit) when the relation is used for many parents.
+        $related = $related->toBase();
+        $limited = ! is_null($related->limit) || ! empty($related->groupLimit);
+        if ( ! $limited && empty($related->wheres) && empty($related->joins) && empty($related->groups)
+            && empty($related->havings) && empty($related->unions) && empty($related->beforeQueryCallbacks)) {
+            return null;
+        }
+
+        // The order only matters when it picks the rows a limit keeps. reorder() also drops the order's bindings.
+        if ( ! $limited) {
+            $related->reorder();
+        }
+
+        // Every column of the table, as a plain join has, whatever the relation selects: the join key and the sorted
+        // column must be there, and a join inside the relation must not add columns of the same name.
+        return $related->select($relatedTable.'.*');
+    }
+
+
+    /**
+     * Whether soft-deleted related rows are joined for this relation: the model's $sortableWithTrashed (true, false, a
+     * relation name or a list of them) unless it is null, otherwise the with_trashed_relations config. A relation
+     * defined with ->withTrashed(), ->withoutTrashed() or ->onlyTrashed() keeps that.
+     *
+     * @param string $relationName
+     *
+     * @return bool
+     */
+    private function joinsTrashed(string $relationName): bool
+    {
+        if (isset($this->sortableWithTrashed)) {
+            $setting = is_string($this->sortableWithTrashed) ? [$this->sortableWithTrashed] : $this->sortableWithTrashed;
+            if ( ! is_array($setting)) {
+                return (bool) $setting;
+            }
+
+            // Method names are case-insensitive, so ?sort=LOGIN.ip uses the login relation.
+            return in_array(strtolower($relationName), array_map('strtolower', $setting), true);
+        }
+
+        return (bool) config('columnsortable.with_trashed_relations', false);
     }
 
 
@@ -263,17 +395,31 @@ trait Sortable
 
 
     /**
+     * The joinSub() type of the configured join_type, or null when it has none.
+     *
+     * @return string|null
+     */
+    private function subqueryJoinType(): ?string
+    {
+        $types = ['join' => 'inner', 'leftJoin' => 'left', 'rightJoin' => 'right', 'crossJoin' => 'cross'];
+
+        return $types[config('columnsortable.join_type', 'leftJoin')] ?? null;
+    }
+
+
+    /**
      * @param $query
      * @param $parentTable
-     * @param $relatedTable
+     * @param string|QueryBuilder $relatedTable the table, or the relation's rows to join as a subquery
      * @param $parentPrimaryKey
      * @param $relatedPrimaryKey
      * @param string|null $morphType  qualified type column of a MorphOne relation
      * @param string|null $morphClass the parent's morph class the type column must match
+     * @param string|null $joinedAs   the name a subquery in $relatedTable is joined under
      *
      * @return mixed
      */
-    private function formJoin($query, $parentTable, $relatedTable, $parentPrimaryKey, $relatedPrimaryKey, $morphType = null, $morphClass = null)
+    private function formJoin($query, $parentTable, $relatedTable, $parentPrimaryKey, $relatedPrimaryKey, $morphType = null, $morphClass = null, $joinedAs = null)
     {
         $joinType = config('columnsortable.join_type', 'leftJoin');
 
@@ -281,13 +427,18 @@ trait Sortable
             $query->select($parentTable.'.*');
         }
 
-        if (is_null($morphType)) {
-            return $query->{$joinType}($relatedTable, $parentPrimaryKey, '=', $relatedPrimaryKey);
+        $on = $parentPrimaryKey;
+        if ( ! is_null($morphType)) {
+            $on = function ($join) use ($parentPrimaryKey, $relatedPrimaryKey, $morphType, $morphClass) {
+                $join->on($parentPrimaryKey, '=', $relatedPrimaryKey)->where($morphType, '=', $morphClass);
+            };
         }
 
-        return $query->{$joinType}($relatedTable, function ($join) use ($parentPrimaryKey, $relatedPrimaryKey, $morphType, $morphClass) {
-            $join->on($parentPrimaryKey, '=', $relatedPrimaryKey)->where($morphType, '=', $morphClass);
-        });
+        if ($relatedTable instanceof QueryBuilder) {
+            return $query->joinSub($relatedTable, $joinedAs, $on, '=', $relatedPrimaryKey, $this->subqueryJoinType());
+        }
+
+        return $query->{$joinType}($relatedTable, $on, '=', $relatedPrimaryKey);
     }
 
 

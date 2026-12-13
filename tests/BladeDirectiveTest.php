@@ -1,5 +1,7 @@
 <?php
 
+namespace Kyslik\ColumnSortable\Tests\BladeDirective;
+
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Request;
 use PHPUnit\Framework\Attributes\DataProvider;

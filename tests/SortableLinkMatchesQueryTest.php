@@ -1,5 +1,7 @@
 <?php
 
+namespace Kyslik\ColumnSortable\Tests\SortableLinkMatchesQuery;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Request;
@@ -63,7 +65,7 @@ class SortableLinkMatchesQueryTest extends \Orchestra\Testbench\TestCase
     private function queryAndLink(array $request): array
     {
         Request::replace($request);
-        $sql = LqUser::sortable()->toSql();
+        $sql = User::sortable()->toSql();
         Request::replace($request);
 
         return [$sql, SortableLink::render(['name'])];
@@ -137,7 +139,7 @@ class SortableLinkMatchesQueryTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace([]);
 
-        $this->assertSame('select * from "lq_users" order by "lq_users"."name" desc', LqUser::sortable(['name' => 'desc'])->toSql());
+        $this->assertSame('select * from "lq_users" order by "lq_users"."name" desc', User::sortable(['name' => 'desc'])->toSql());
         $this->assertSame(self::link(self::DESC), SortableLink::render(['name']));
     }
 
@@ -160,7 +162,7 @@ class SortableLinkMatchesQueryTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace([]);
 
-        $this->assertSame('select * from "lq_users" order by "lq_users"."name" asc', LqUser::sortable(['name' => $direction])->toSql());
+        $this->assertSame('select * from "lq_users" order by "lq_users"."name" asc', User::sortable(['name' => $direction])->toSql());
         $this->assertSame(['sort' => 'name', 'direction' => 'asc'], request()->only(['sort', 'direction']));
         $this->assertSame(self::link(self::ASC), SortableLink::render(['name']));
     }
@@ -170,7 +172,7 @@ class SortableLinkMatchesQueryTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace([]);
 
-        $this->assertSame('select * from "lq_users" order by "lq_users"."name" desc', LqUser::sortable(['name' => 'DESC'])->toSql());
+        $this->assertSame('select * from "lq_users" order by "lq_users"."name" desc', User::sortable(['name' => 'DESC'])->toSql());
         $this->assertSame(self::link(self::DESC), SortableLink::render(['name']));
     }
 
@@ -183,7 +185,7 @@ class SortableLinkMatchesQueryTest extends \Orchestra\Testbench\TestCase
         config(['columnsortable.default_first_column' => true]);
         Request::replace(['sort' => 'name']);
 
-        $this->assertSame('select * from "lq_users" order by "lq_users"."id" asc', LqUser::sortable()->toSql());
+        $this->assertSame('select * from "lq_users" order by "lq_users"."id" asc', User::sortable()->toSql());
         $this->assertSame(self::link(self::UNSORTED), SortableLink::render(['name']));
         $this->assertSame(
             '<a class="active dir-asc" href="http://localhost?sort=id&direction=desc">Id</a> <i class="fa fa-sort-numeric-asc"></i>',
@@ -210,7 +212,7 @@ class SortableLinkMatchesQueryTest extends \Orchestra\Testbench\TestCase
     {
         Request::replace(['sort' => '0', 'direction' => 'asc']);
 
-        $this->assertSame('select * from "lq_users"', LqUser::sortable()->toSql());
+        $this->assertSame('select * from "lq_users"', User::sortable()->toSql());
         $this->assertSame('<a href="http://localhost?sort=0&direction=asc">0</a> <i class="fa fa-sort"></i>', SortableLink::render(['0']));
     }
 
@@ -330,7 +332,7 @@ class SortableLinkMatchesQueryTest extends \Orchestra\Testbench\TestCase
 }
 
 
-class LqUser extends Model
+class User extends Model
 {
     use Sortable;
 

@@ -1,9 +1,12 @@
 <?php
 
+namespace Kyslik\ColumnSortable\Tests\ReadmeExamples;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Request;
@@ -12,8 +15,8 @@ use Illuminate\Support\Facades\Schema;
 use Kyslik\ColumnSortable\Exceptions\ColumnSortableException;
 
 /**
- * The README's examples, run as written (only the model classes are prefixed), against a real database. When an
- * example in the README changes, change it here too.
+ * The README's examples, run as written against a real database. When an example in the README changes, change it here
+ * too.
  */
 class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
 {
@@ -37,6 +40,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
             $table->increments('id');
             $table->string('name');
             $table->string('email')->nullable();
+            $table->string('last_ip')->nullable();
             $table->timestamps();
         });
         Schema::create('user_details', function ($table) {
@@ -56,6 +60,19 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
             ['user_id' => 1, 'address' => 'Zeta st', 'phone_number' => '300'],
             ['user_id' => 2, 'address' => 'Alpha st', 'phone_number' => '100'],
             ['user_id' => 3, 'address' => 'Mu st', 'phone_number' => '200'],
+        ]);
+        Schema::create('logins', function ($table) {
+            $table->increments('id');
+            $table->integer('user_id');
+            $table->string('ip');
+            $table->timestamp('deleted_at')->nullable();
+        });
+        // Bob's latest login is soft-deleted.
+        DB::table('logins')->insert([
+            ['id' => 1, 'user_id' => 1, 'ip' => '10.0.0.5', 'deleted_at' => null],
+            ['id' => 2, 'user_id' => 1, 'ip' => '10.0.0.1', 'deleted_at' => null],
+            ['id' => 3, 'user_id' => 2, 'ip' => '10.0.0.3', 'deleted_at' => null],
+            ['id' => 4, 'user_id' => 2, 'ip' => '10.0.0.0', 'deleted_at' => '2020-01-01 00:00:00'],
         ]);
         DB::table('posts')->insert([
             ['user_id' => 1, 'title' => 'a'], ['user_id' => 1, 'title' => 'b'], ['user_id' => 1, 'title' => 'c'],
@@ -88,17 +105,17 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
     public function testDefaultSortingParameters()
     {
         $this->seedTables();
-        $user = new RdUser();
+        $user = new User();
 
         // Alternatives, one per page load: the default is merged into the request (allow_request_modification), so
         // a second call in the same request would see it as the request's sort.
         $this->assertSame(['ann', 'bob', 'cid'], $this->names($user->sortable('name')->paginate(10)));
         Request::replace([]);
-        $this->assertSame(['ann', 'bob', 'cid'], $this->names((new RdUser())->sortable(['name'])->paginate(10)));
+        $this->assertSame(['ann', 'bob', 'cid'], $this->names((new User())->sortable(['name'])->paginate(10)));
         Request::replace([]);
-        $this->assertSame(['cid', 'bob', 'ann'], $this->names((new RdUser())->sortable(['name' => 'desc'])->paginate(10)));
+        $this->assertSame(['cid', 'bob', 'ann'], $this->names((new User())->sortable(['name' => 'desc'])->paginate(10)));
         Request::replace([]);
-        $this->assertStringContainsString('order by "users"."name" desc', (new RdUser())->sortable(['name' => 'desc'])->toSql());
+        $this->assertStringContainsString('order by "users"."name" desc', (new User())->sortable(['name' => 'desc'])->toSql());
     }
 
 
@@ -107,7 +124,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
         $this->seedTables();
         $this->sortBy('name', 'desc');
 
-        $this->assertSame(['cid', 'bob', 'ann'], $this->names((new RdUser())->sortable()->paginate(10)));
+        $this->assertSame(['cid', 'bob', 'ann'], $this->names((new User())->sortable()->paginate(10)));
     }
 
 
@@ -116,7 +133,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
         $this->seedTables();
         $this->sortBy('name', 'desc');
 
-        $links = (string) (new RdUser())->sortable()->paginate(1)->withQueryString()->links();
+        $links = (string) (new User())->sortable()->paginate(1)->withQueryString()->links();
 
         $this->assertStringContainsString('sort=name&amp;direction=desc&amp;page=2', $links);
     }
@@ -198,10 +215,10 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
         $this->seedTables();
 
         $this->sortBy('title', 'desc');
-        $this->assertSame(['d', 'c', 'b', 'a'], RdPost::sortable()->get()->pluck('title')->all());
+        $this->assertSame(['d', 'c', 'b', 'a'], Post::sortable()->get()->pluck('title')->all());
 
         $this->sortBy('missing', 'desc');
-        $this->assertNull(RdPost::sortable()->getQuery()->orders, 'a column that does not exist is ignored');
+        $this->assertNull(Post::sortable()->getQuery()->orders, 'a column that does not exist is ignored');
     }
 
 
@@ -210,14 +227,82 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
         $this->seedTables();
 
         $this->sortBy('detail.phone_number');
-        $this->assertSame(['bob', 'cid', 'ann'], $this->names((new RdUser())->sortable()->paginate(10)));
+        $this->assertSame(['bob', 'cid', 'ann'], $this->names((new User())->sortable()->paginate(10)));
 
         $this->sortBy('user.name', 'desc');
-        $this->assertSame(['200', '100', '300'], RdUserDetail::sortable()->get()->pluck('phone_number')->all());
+        $this->assertSame(['200', '100', '300'], UserDetail::sortable()->get()->pluck('phone_number')->all());
 
         $html = Blade::render(" @sortablelink('detail.phone_number', 'phone')\n @sortablelink('user.name', 'name')");
         $this->assertStringContainsString('sort=detail.phone_number&direction=asc">Phone</a>', $html);
         $this->assertStringContainsString('sort=user.name&direction=asc">Name</a>', $html, 'user.name is the current sort (desc), so its link flips to asc');
+    }
+
+
+    public function testRelationConditionsExample()
+    {
+        $this->seedTables();
+
+        $this->sortBy('latestLogin.ip');
+        $this->assertSame(['cid', 'ann', 'bob'], $this->names((new User())->sortable()->paginate(10)));
+
+        // Ann has two logins, so a plain hasOne() lists her twice. Bob's deleted login is left out.
+        $this->sortBy('login.ip');
+        $this->assertSame(['cid', 'ann', 'bob', 'ann'], $this->names((new User())->sortable()->get()));
+
+        $this->sortBy('latestLogin.ip');
+        $this->assertSame(['ann', 'bob'], $this->names((new User())->sortable()->where('logins.ip', '>', '10.0.0.0')->get()));
+    }
+
+
+    public function testRelationConditionsNotes()
+    {
+        $this->seedTables();
+
+        // An inner join leaves out the user without a login.
+        config(['columnsortable.join_type' => 'join']);
+        $this->sortBy('latestLogin.ip');
+        $this->assertSame(['ann', 'bob'], $this->names((new User())->sortable()->get()));
+        config(['columnsortable.join_type' => 'leftJoin']);
+
+        // $this->last_ip is null for the whole list, so no login matches and every user sorts as if it had none.
+        $this->sortBy('loginFromLastIp.ip');
+        $this->assertSame(['ann', 'bob', 'cid'], $this->names((new User())->sortable()->orderBy('users.id')->get()));
+        $this->assertStringContainsString('where "ip" is null', (new User())->sortable()->toSql());
+
+        // The relation names the listed table: the plain table is joined, deleted login included.
+        $this->sortBy('loginNotFromLastIp.ip');
+        $this->assertSame(['cid', 'bob', 'ann', 'bob', 'ann'], $this->names((new User())->sortable()->get()));
+    }
+
+
+    public function testSoftDeletedRelatedRowsExamples()
+    {
+        $this->seedTables();
+        $this->sortBy('login.ip');
+        $withTrashed = ['cid', 'bob', 'ann', 'bob', 'ann'];
+
+        config(['columnsortable.with_trashed_relations' => true]);
+        $this->assertSame($withTrashed, $this->names((new User())->sortable()->get()));
+
+        config(['columnsortable.with_trashed_relations' => false]);
+        $this->assertSame($withTrashed, $this->names((new UserC())->sortable()->get()));
+        $this->sortBy('otherLogin.ip');
+        $this->assertSame(['cid', 'ann', 'bob', 'ann'], $this->names((new UserC())->sortable()->get()), 'only the listed relations');
+        $this->sortBy('login.ip');
+        $this->assertSame($withTrashed, $this->names((new UserD())->sortable()->get()));
+
+        config(['columnsortable.with_trashed_relations' => true]);
+        $this->assertSame(['cid', 'ann', 'bob', 'ann'], $this->names((new UserE())->sortable()->get()));
+
+        $this->assertSame(['cid', 'bob', 'ann', 'bob', 'ann'], $this->names((new UserF())->sortable()->get()), "'login' alone");
+
+        // latestOfMany() picks the latest login that is not deleted, whatever the settings say.
+        $this->sortBy('latestLogin.ip');
+        $this->assertSame(['cid', 'ann', 'bob'], $this->names((new UserD())->sortable()->get()));
+
+        // ->withTrashed() before ->latestOfMany() picks among all logins: Bob's latest is the deleted 10.0.0.0.
+        $this->sortBy('latestLoginOfAll.ip');
+        $this->assertSame(['cid', 'bob', 'ann'], $this->names((new User())->sortable()->get()));
     }
 
 
@@ -227,7 +312,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
         config(['columnsortable.uri_relation_column_separator' => '|']);
 
         $this->sortBy('detail|phone_number', 'desc');
-        $this->assertSame(['ann', 'cid', 'bob'], $this->names((new RdUser())->sortable()->get()));
+        $this->assertSame(['ann', 'cid', 'bob'], $this->names((new User())->sortable()->get()));
     }
 
 
@@ -246,18 +331,18 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
     public function testRelationBuiltInAVariableIsRejected()
     {
         $this->seedTables();
-        $this->assertCode('built.phone_number', new RdUser(), 1);
+        $this->assertCode('built.phone_number', new User(), 1);
     }
 
 
     public function testDynamicRelationIsRejected()
     {
         $this->seedTables();
-        RdDynamicUser::resolveRelationUsing('dynamic', function ($user) {
-            return $user->hasOne(RdUserDetail::class);
+        UserB::resolveRelationUsing('dynamic', function ($user) {
+            return $user->hasOne(UserDetail::class);
         });
 
-        $this->assertCode('dynamic.phone_number', new RdDynamicUser(), 1);
+        $this->assertCode('dynamic.phone_number', new UserB(), 1);
     }
 
 
@@ -266,9 +351,9 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
         $this->seedTables();
 
         $this->sortBy('built.phone_number', 'desc');
-        $this->assertSame(['ann', 'cid', 'bob'], $this->names(RdListedUser::sortable()->get()));
+        $this->assertSame(['ann', 'cid', 'bob'], $this->names(UserA::sortable()->get()));
 
-        $this->assertCode('posts.title', new RdListedUser(), 1);
+        $this->assertCode('posts.title', new UserA(), 1);
     }
 
 
@@ -277,7 +362,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
         $this->seedTables();
         $this->sortBy('address');
 
-        $users = (new RdUser())->sortable()->paginate(10);
+        $users = (new User())->sortable()->paginate(10);
 
         $this->assertSame(['bob', 'cid', 'ann'], $this->names($users));
         $this->assertSame([2, 3, 1], array_map('intval', $this->rows($users)->pluck('id')->all()), 'select(users.*) keeps the users ids');
@@ -287,7 +372,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
     public function testAliasingExample()
     {
         $this->seedTables();
-        $user = new RdUser();
+        $user = new User();
 
         $users = $user->select(['name as nick_name'])->sortable(['nick_name' => 'desc'])->paginate(10);
 
@@ -299,7 +384,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
     public function testWithCountExample()
     {
         $this->seedTables();
-        $user = new RdUser();
+        $user = new User();
 
         $this->sortBy('posts_count', 'desc');
         $users = $user->withCount('posts')->sortable()->paginate(10);
@@ -307,7 +392,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
         $this->assertSame([3, 1, 0], array_map('intval', $this->rows($users)->pluck('posts_count')->all()));
 
         $this->sortBy('detail.phone_number');
-        $users = (new RdUser())->withCount('posts')->sortable()->paginate(10);
+        $users = (new User())->withCount('posts')->sortable()->paginate(10);
         $this->assertSame(['bob', 'cid', 'ann'], $this->names($users));
         $this->assertSame([1, 0, 3], array_map('intval', $this->rows($users)->pluck('posts_count')->all()), 'relation sort keeps posts_count');
 
@@ -322,7 +407,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
         foreach (['detail..phone_number' => 0, 'nope.column' => 1, 'posts.title' => 2] as $sort => $code) {
             $this->sortBy($sort);
             try {
-                (new RdUser())->sortable()->get();
+                (new User())->sortable()->get();
                 $this->fail("?sort=$sort did not throw");
             } catch (ColumnSortableException $e) {
                 $this->assertSame($code, $e->getCode(), "?sort=$sort");
@@ -334,7 +419,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
     public function testCatchExampleWorksWithAValidSort()
     {
         $this->seedTables();
-        $user = new RdUser();
+        $user = new User();
 
         try {
             $users = $user->with('detail')->sortable(['detail.phone_number'])->paginate(5);
@@ -351,7 +436,7 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
 /**
  * README "Usage" and relation examples. Same table and foreign key names as the README's User model.
  */
-class RdUser extends Model
+class User extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
@@ -374,19 +459,55 @@ class RdUser extends Model
      */
     public function detail(): HasOne
     {
-        return $this->hasOne(RdUserDetail::class);
+        return $this->hasOne(UserDetail::class);
     }
 
 
     public function posts(): HasMany
     {
-        return $this->hasMany(RdPost::class);
+        return $this->hasMany(Post::class);
+    }
+
+
+    public function login(): HasOne
+    {
+        return $this->hasOne(Login::class);
+    }
+
+
+    public function latestLogin(): HasOne
+    {
+        return $this->hasOne(Login::class)->latestOfMany();
+    }
+
+
+    public function otherLogin(): HasOne
+    {
+        return $this->hasOne(Login::class);
+    }
+
+
+    public function latestLoginOfAll(): HasOne
+    {
+        return $this->hasOne(Login::class)->withTrashed()->latestOfMany();
+    }
+
+
+    public function loginFromLastIp(): HasOne
+    {
+        return $this->hasOne(Login::class)->where('ip', $this->last_ip);
+    }
+
+
+    public function loginNotFromLastIp(): HasOne
+    {
+        return $this->hasOne(Login::class)->whereColumn('logins.ip', '!=', 'users.last_ip');
     }
 
 
     public function built()
     {
-        $relation = $this->hasOne(RdUserDetail::class);
+        $relation = $this->hasOne(UserDetail::class);
 
         return $relation;
     }
@@ -404,7 +525,7 @@ class RdUser extends Model
 /**
  * Builds the relation in a variable first, so it does not count as a relation unless listed in $sortableRelations.
  */
-class RdListedUser extends RdUser
+class UserA extends User
 {
 
     public $sortableRelations = ['detail', 'built'];
@@ -414,12 +535,49 @@ class RdListedUser extends RdUser
 /**
  * Only for resolveRelationUsing(), which registers the relation on this class for the rest of the run.
  */
-class RdDynamicUser extends RdUser
+class UserB extends User
 {
 }
 
 
-class RdUserDetail extends Model
+class UserC extends User
+{
+
+    public $sortableWithTrashed = ['login'];
+}
+
+
+class UserD extends User
+{
+
+    public $sortableWithTrashed = true;
+}
+
+
+class UserE extends User
+{
+
+    public $sortableWithTrashed = false;
+}
+
+
+class UserF extends User
+{
+
+    public $sortableWithTrashed = 'login';
+}
+
+
+class Login extends Model
+{
+
+    use SoftDeletes;
+
+    protected $table = 'logins';
+}
+
+
+class UserDetail extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
@@ -436,7 +594,7 @@ class RdUserDetail extends Model
      */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(RdUser::class);
+        return $this->belongsTo(User::class);
     }
 }
 
@@ -444,7 +602,7 @@ class RdUserDetail extends Model
 /**
  * No $sortable array: the package checks the column with Schema::hasColumn().
  */
-class RdPost extends Model
+class Post extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;

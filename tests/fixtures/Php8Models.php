@@ -1,5 +1,7 @@
 <?php
 
+namespace Kyslik\ColumnSortable\Tests\SortableRelationSecurity;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -7,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /**
  * Fixtures that need PHP 8 syntax; loaded only on PHP >= 8.0.
  */
-class SecPhp8User extends Model
+class UserE extends Model
 {
 
     use \Kyslik\ColumnSortable\Sortable;
@@ -19,7 +21,7 @@ class SecPhp8User extends Model
 
     public function unionTyped(): HasOne|BelongsTo
     {
-        $relation = $this->hasOne(SecProfile::class, 'sec_user_id');
+        $relation = $this->hasOne(Profile::class, 'sec_user_id');
 
         return $relation;
     }
