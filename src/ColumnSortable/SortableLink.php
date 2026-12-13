@@ -44,7 +44,7 @@ class SortableLink
 
         $url = self::buildUrl($queryString, $anchorAttributes);
 
-        return '<a'.$anchorClass.' href="'.$url.'"'.$anchorAttributesString.'>'.e($title).$trailingTag;
+        return '<a'.$anchorClass.' href="'.self::escapeQuotes($url).'"'.$anchorAttributesString.'>'.e($title).$trailingTag;
     }
 
 
@@ -280,10 +280,10 @@ class SortableLink
         $iconAndTextSeparator = config('columnsortable.icon_text_separator', '');
 
         $clickableIcon = config('columnsortable.clickable_icon', false);
-        $trailingTag   = $iconAndTextSeparator.'<i class="'.$icon.'"></i>'.'</a>';
+        $trailingTag   = $iconAndTextSeparator.'<i class="'.self::escapeQuotes($icon).'"></i>'.'</a>';
 
         if ($clickableIcon === false) {
-            $trailingTag = '</a>'.$iconAndTextSeparator.'<i class="'.$icon.'"></i>';
+            $trailingTag = '</a>'.$iconAndTextSeparator.'<i class="'.self::escapeQuotes($icon).'"></i>';
 
             return $trailingTag;
         }
@@ -319,8 +319,10 @@ class SortableLink
             $class[] = $directionClassPrefix.self::directionSuffix($direction);
         }
 
+        $class = array_map([self::class, 'escapeQuotes'], $class);
+
         if (isset($anchorAttributes['class'])) {
-            $class = array_merge($class, explode(' ', $anchorAttributes['class']));
+            $class = array_merge($class, explode(' ', self::escapeQuotes($anchorAttributes['class'])));
             unset($anchorAttributes['class']);
         }
 
@@ -377,13 +379,38 @@ class SortableLink
         }
 
         unset($anchorAttributes['href']);
-        
+
         $attributes = [];
         foreach ($anchorAttributes as $k => $v) {
-            $attributes[] = $k.('' != $v ? '="'.$v.'"' : '');
+            // A name with ASCII whitespace, a quote, '<', '>', '/', '=' or a control character would end the name or the
+            // tag, so the attribute is dropped. Names like @click, :class and x-on:click.prevent are valid HTML and kept.
+            if (preg_match('/^[^ "\'<>\/=\x00-\x1F\x7F]+$/', (string) $k) !== 1) {
+                continue;
+            }
+
+            $attributes[] = $k.('' != $v ? '="'.(is_array($v) ? $v : self::escapeQuotes($v)).'"' : '');
         }
 
         return ' '.implode(' ', $attributes);
+    }
+
+
+    /**
+     * Escapes the double quote, the only character that ends a double-quoted attribute value. Everything else is left
+     * as it is, so a value that was valid HTML renders unchanged. Like the title, an Htmlable (new HtmlString(...)) is
+     * the developer's own HTML and is written as it is.
+     *
+     * @param string|\Stringable|\Illuminate\Contracts\Support\Htmlable $value
+     *
+     * @return string
+     */
+    private static function escapeQuotes($value)
+    {
+        if ($value instanceof Htmlable) {
+            return $value->toHtml();
+        }
+
+        return str_replace('"', '&quot;', (string) $value);
     }
 
     private static function buildUrl($queryString, $anchorAttributes)
