@@ -136,6 +136,13 @@ There is a blade extension for you to use **@sortablelink()**
 
 You can omit 2nd, 3rd and 4th parameter.
 
+The 4th parameter's values, `class` and `href` are written in double quotes, and a `"` in them is escaped as `&quot;`, so they are safe to fill with user data. Anything else is written as you give it. An attribute name that would break the tag (one with a space, a quote, `<`, `>`, `/`, `=` or a control character) is left out; names like `@click`, `:class` and `wire:click` work. Like the title, a value or `class` wrapped in `new HtmlString(...)` is your own HTML and is written as it is, without escaping:
+
+```blade
+@sortablelink('name', 'Name', [], ['title' => $user->nickname])  {{-- a " in the nickname can't break the tag --}}
+@sortablelink('name', 'Name', [], ['x-data' => '{"open": false}']) {{-- x-data="{&quot;open&quot;: false}" --}}
+```
+
 The links also keep the current request's query string (without `sort`, `direction` and `page`). When the current query string and the 3rd parameter share a key, the current value wins by default, so the 3rd parameter only adds keys that are missing. Set `'override_query_string' => true` in the config file to let the 3rd parameter win instead. Then a `null` value drops that key from the link. That lets you keep two sortable tables (tabs) on one page:
 
 ```blade

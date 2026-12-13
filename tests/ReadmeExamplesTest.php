@@ -176,6 +176,22 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
     }
 
 
+    public function testAnchorAttributeEscapingExamples()
+    {
+        $html = Blade::render(implode("\n", [
+            "@sortablelink('name', 'Name', [], ['title' => \$user->nickname])",
+            "@sortablelink('name', 'Name', [], ['x-data' => '{\"open\": false}'])",
+            "@sortablelink('name', 'Name', [], ['@click' => 'open = true', ':class' => 'open', 'wire:click' => 'sort', 'x y' => 'z'])",
+            "@sortablelink('name', 'Name', [], ['class' => new \\Illuminate\\Support\\HtmlString('btn\" data-x=\"y')])",
+        ]), ['user' => (object) ['nickname' => 'Ann "the bold" <3']]);
+
+        $this->assertStringContainsString('<a href="http://localhost?sort=name&direction=asc" title="Ann &quot;the bold&quot; <3">Name</a>', $html);
+        $this->assertStringContainsString('<a href="http://localhost?sort=name&direction=asc" x-data="{&quot;open&quot;: false}">Name</a>', $html);
+        $this->assertStringContainsString('<a href="http://localhost?sort=name&direction=asc" @click="open = true" :class="open" wire:click="sort">Name</a>', $html);
+        $this->assertStringContainsString('<a class="btn" data-x="y" href="http://localhost?sort=name&direction=asc">Name</a>', $html);
+    }
+
+
     public function testBladeDirectiveMustNotFollowAWordCharacter()
     {
         $this->assertStringContainsString('<tr> <a href=', Blade::render("<tr> @sortablelink('name')"));
