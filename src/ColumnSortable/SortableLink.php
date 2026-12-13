@@ -424,15 +424,37 @@ class SortableLink
             $href     = substr($href, 0, $hashPosition);
         }
 
-        if ($href === '') {
-            // Root-relative, so url() never mistakes the request path for an absolute URL: a request to
-            // /javascript://x/... or /https://evil.example/ would otherwise become the link's href.
-            return url('/'.ltrim(request()->path(), '/').'?'.$queryString).$fragment;
+        if ($href !== '') {
+            $separator = strpos($href, '?') === false ? '?' : '&';
+            $url       = url($href.$separator.$queryString);
+
+            // url() keeps any URL it considers valid, javascript://x/%0Aalert(1)// included. A sort link may only
+            // lead to an http(s) URL; with any other scheme it links to the current page, as without an href.
+            if ( ! self::hasOtherScheme($url)) {
+                return $url.$fragment;
+            }
         }
 
-        $separator = strpos($href, '?') === false ? '?' : '&';
+        // Root-relative, so url() never mistakes the request path for an absolute URL: a request to
+        // /javascript://x/... or /https://evil.example/ would otherwise become the link's href.
+        return url('/'.ltrim(request()->path(), '/').'?'.$queryString).$fragment;
+    }
 
-        return url($href.$separator.$queryString).$fragment;
+
+    /**
+     * Whether the URL starts with a scheme other than http or https. Like browsers, leading spaces and control
+     * characters, and tabs and newlines inside the scheme, are ignored.
+     *
+     * @param string $url
+     *
+     * @return bool
+     */
+    private static function hasOtherScheme($url)
+    {
+        $url = preg_replace('/[\t\n\r]/', '', ltrim($url, "\x00..\x20"));
+
+        return preg_match('/^([a-z][a-z0-9+.\-]*):/i', $url, $matches) === 1
+            && ! in_array(strtolower($matches[1]), ['http', 'https'], true);
     }
 
 }
