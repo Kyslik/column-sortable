@@ -136,7 +136,7 @@ There is a blade extension for you to use **@sortablelink()**
 
 You can omit 2nd, 3rd and 4th parameter.
 
-The 4th parameter's values, `class` and `href` are written in double quotes, and a `"` in them is escaped as `&quot;`, so they are safe to fill with user data. Anything else is written as you give it. An attribute name that would break the tag (one with a space, a quote, `<`, `>`, `/`, `=` or a control character) is left out; names like `@click`, `:class` and `wire:click` work. Like the title, a value or `class` wrapped in `new HtmlString(...)` is your own HTML and is written as it is, without escaping:
+The 4th parameter's values, `class` and `href` are written in double quotes, and a `"` in them is escaped as `&quot;`, so they are safe to fill with user data. Anything else is written as you give it. The `href` may lead only to an http(s) URL or a relative one. With any other scheme (`javascript:`, `data:`, `mailto:`, ...) the link goes to the current page, as without an `href`; the same applies to `@sortableurl`. An attribute name that would break the tag (one with a space, a quote, `<`, `>`, `/`, `=` or a control character) is left out; names like `@click`, `:class` and `wire:click` work. Like the title, a value or `class` wrapped in `new HtmlString(...)` is your own HTML and is written as it is, without escaping:
 
 ```blade
 @sortablelink('name', 'Name', [], ['title' => $user->nickname])  {{-- a " in the nickname can't break the tag --}}
