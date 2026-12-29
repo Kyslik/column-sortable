@@ -119,6 +119,17 @@ class ReadmeExamplesTest extends \Orchestra\Testbench\TestCase
     }
 
 
+    public function testDefaultForUnknownColumn()
+    {
+        $this->seedTables();
+        $this->sortBy('nope', 'asc');
+        $this->assertStringNotContainsString('order by', (new User())->sortable(['name' => 'desc'])->toSql());
+
+        config(['columnsortable.default_for_unknown_column' => true]);
+        $this->assertSame(['cid', 'bob', 'ann'], $this->names((new User())->sortable(['name' => 'desc'])->paginate(10)));
+    }
+
+
     public function testSortingFromTheRequest()
     {
         $this->seedTables();

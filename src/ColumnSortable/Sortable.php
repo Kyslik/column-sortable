@@ -36,10 +36,15 @@ trait Sortable
             $requestParameters = request()->only(['sort', 'direction']);
 
             // An array (?sort[]=name, ?direction[]=asc) next to a non-empty sort is treated as if the parameters were
-            // missing. An empty sort leaves the query unsorted.
+            // missing. An empty sort leaves the query unsorted, unless default_for_unknown_column is set and
+            // there is a default to sort by.
             if (empty($requestParameters['sort'])
                 || ( ! is_array($requestParameters['sort']) && ! is_array($requestParameters['direction']))) {
-                return $this->queryOrderBuilder($query, $requestParameters);
+                if ( ! config('columnsortable.default_for_unknown_column', false)) {
+                    return $this->queryOrderBuilder($query, $requestParameters);
+                }
+
+                return $this->queryOrderBuilderOrDefault($query, $requestParameters, $defaultParameters);
             }
         }
 
@@ -57,6 +62,103 @@ trait Sortable
         }
 
         return $query;
+    }
+
+
+    /**
+     * Orders by the request or, when the model can't sort by its column, by the default as if the request had no sort.
+     * When neither can be sorted by, the query is left as the request made it (a relation column's join included).
+     *
+     * Which one to use is decided before the query is touched, and the query object is never swapped for another:
+     * Eloquent puts the wheres a scope adds in parentheses on the object it had before the scope ran.
+     *
+     * @param Builder $query
+     * @param array $requestParameters
+     * @param array|string|null $defaultParameters
+     *
+     * @return Builder
+     * @throws ColumnSortableException
+     */
+    private function queryOrderBuilderOrDefault(Builder $query, array $requestParameters, $defaultParameters): Builder
+    {
+        $requestSortType = $this->requestedSortType($query, $requestParameters);
+        if ($requestSortType !== 'none') {
+            return $this->queryOrderBuilder($query, $requestParameters, $requestSortType);
+        }
+
+        // Run on a copy only to throw for a relation that can't be sorted by.
+        $this->queryOrderBuilder(clone $query, $requestParameters, 'none');
+
+        $defaultSortArray = $this->formatToParameters($defaultParameters ?? $this->getDefaultSortable());
+        $defaultSortType  = $this->requestedSortType($query, $defaultSortArray);
+        if ($defaultSortType === 'none') {
+            $this->queryOrderBuilder(clone $query, $defaultSortArray, 'none');
+
+            return $this->queryOrderBuilder($query, $requestParameters, 'none');
+        }
+
+        if (config('columnsortable.allow_request_modification', true)) {
+            request()->merge($defaultSortArray);
+        }
+
+        return $this->queryOrderBuilder($query, $defaultSortArray, $defaultSortType);
+    }
+
+
+    /**
+     * What queryOrderBuilder() would sort by, found without changing the query: see sortType().
+     *
+     * @param Builder $query
+     * @param array $sortParameters
+     *
+     * @return string
+     */
+    private function requestedSortType(Builder $query, array $sortParameters): string
+    {
+        list($column) = $this->parseParameters($sortParameters);
+        if (is_null($column)) {
+            return 'none';
+        }
+
+        $model         = $this;
+        $explodeResult = SortableLink::explodeSortParameter($column);
+        if ( ! empty($explodeResult)) {
+            try {
+                // Must run before getRelation(): Eloquent resolves a relation by calling the method of that name.
+                $this->assertSortableRelation($explodeResult[0]);
+                $model = $query->getRelation($explodeResult[0])->getRelated();
+            } catch (\Exception $e) {
+                // queryOrderBuilder() throws the exception for it.
+                return 'none';
+            }
+
+            $column = $explodeResult[1];
+        }
+
+        return $this->sortType($model, $column);
+    }
+
+
+    /**
+     * How the model sorts by the column: 'hook', 'alias' ($sortableAs), 'column' or, when it can't, 'none'.
+     * Only a model without $sortable needs the database for this, to look for the column in the table.
+     *
+     * @param \Illuminate\Database\Eloquent\Model $model
+     * @param string $column
+     *
+     * @return string
+     */
+    private function sortType($model, $column): string
+    {
+        if ( ! is_null($this->sortableHookName($model, $column))) {
+            return 'hook';
+        }
+
+        if (isset($model->sortableAs) && in_array($column, $model->sortableAs)) {
+            return 'alias';
+        }
+
+        return $this->columnExists($model, $column) ? 'column' : 'none';
     }
 
 
@@ -81,12 +183,13 @@ trait Sortable
     /**
      * @param Builder $query
      * @param array                              $sortParameters
+     * @param string|null $sortType the column's sortType(), when it is already known
      *
      * @return Builder
      *
      * @throws ColumnSortableException
      */
-    private function queryOrderBuilder(Builder $query, array $sortParameters): Builder
+    private function queryOrderBuilder(Builder $query, array $sortParameters, ?string $sortType = null): Builder
     {
         $model      = $this;
         $orderTable = $this->getTable();
@@ -118,14 +221,14 @@ trait Sortable
             $orderTable = $this->joinedTableName($relation);
         }
 
-        $sortableHook = $this->sortableHookName($model, $column);
-        if ( ! is_null($sortableHook)) {
-            return call_user_func_array([$model, $sortableHook], [$query, $direction]);
+        $sortType = $sortType ?? $this->sortType($model, $column);
+        if ($sortType === 'hook') {
+            return call_user_func_array([$model, $this->sortableHookName($model, $column)], [$query, $direction]);
         }
 
-        if (isset($model->sortableAs) && in_array($column, $model->sortableAs)) {
+        if ($sortType === 'alias') {
             $query = $query->orderBy($column, $direction);
-        } elseif ($this->columnExists($model, $column)) {
+        } elseif ($sortType === 'column') {
             $column = $orderTable.'.'.$column;
             $query  = $query->orderBy($column, $direction);
         }
