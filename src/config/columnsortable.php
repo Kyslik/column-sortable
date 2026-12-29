@@ -110,8 +110,20 @@ return [
     /*
     use the first defined sortable column (Model::$sortable) as default
     also applies if sorting parameters are invalid for example: 'sort' => 'name', 'direction' => ''
+    for a column that can't be sorted by see default_for_unknown_column
      */
     'default_first_column'          => false,
+
+    /*
+    sort by the default (the scope's parameter or default_first_column) when the requested column can't be sorted by:
+    it is not in $sortable (or, without $sortable, not in the table), not in $sortableAs, and has no hook
+    default false leaves the query unsorted; a relation that can't be sorted by still throws, and without a default the
+    model can sort by, the query stays unsorted
+    example: with User::sortable(['name' => 'desc']), ?sort=nope&direction=asc sorts by name desc
+    the default also replaces the sort in the request; when one page sorts several models by the same URL, set
+    allow_request_modification to false so that one model's default doesn't replace a sort another model can use
+    */
+    'default_for_unknown_column'    => false,
 
     /*
     join type: join vs leftJoin (default leftJoin)

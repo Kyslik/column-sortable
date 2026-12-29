@@ -282,6 +282,24 @@ $users = $user->sortable(['name' => 'desc'])->paginate(10);
 // produces ->orderBy('users.name', 'desc')
 ```
 
+When the URL has both `sort` and `direction` but names a column the model can't sort by, the query is left unsorted. A model can sort by a column that is in `$sortable` (or, when the model has no `$sortable`, in the table), is in `$sortableAs`, or has a hook. For `relation.column` the related model is checked.
+
+To sort by the default instead, as if the URL had no sort, set this in the config file:
+
+```php
+'default_for_unknown_column' => true,
+```
+
+```php
+// ?sort=nope&direction=asc
+$users = $user->sortable(['name' => 'desc'])->paginate(10);
+// produces ->orderBy('users.name', 'desc')
+```
+
+A relation that can't be sorted by still throws, and without a default the model can sort by, the query stays unsorted.
+
+The default also replaces `sort` and `direction` in the request, so links show it. When one page sorts several models by the same URL, set `'allow_request_modification' => false`: otherwise one model's default replaces a sort that another model can use.
+
 ### View (_pagination included_)
 
 ```blade
