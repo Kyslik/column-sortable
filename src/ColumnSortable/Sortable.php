@@ -255,7 +255,8 @@ trait Sortable
             $direction = config('columnsortable.default_direction', 'asc');
         }
 
-        return [$column, $direction];
+        // A JSON body can hold true, which in_array() finds equal to any column name. As a string it is "1", like ?sort=1.
+        return [(string) $column, $direction];
     }
 
 
